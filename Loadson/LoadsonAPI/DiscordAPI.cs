@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace LoadsonAPI
+﻿namespace LoadsonAPI
 {
     public static class DiscordAPI
     {
@@ -51,6 +45,24 @@ namespace LoadsonAPI
             get => LoadsonInternal.Loader.discord_exists;
 #else
             get => false;
+#endif
+        }
+
+        /// <summary>
+        /// Change Discord RPC. Only non-default values will be changed.
+        /// </summary>
+        /// <param name="largeImage">Key of the large image</param>
+        /// <param name="largeText">Text for hovering large image</param>
+        /// <param name="smallImage">Key of the small image</param>
+        /// <param name="smallText">Text for hovering small image</param>
+        /// <param name="details">Text to show on detail</param>
+        /// <param name="state">Text to show on state</param>
+        /// <param name="party">Party info</param>
+        /// <param name="secrets">Party join/spectate secrets</param>
+        public static void UpdateRPC(string largeImage = "", string largeText = "", string smallImage = "", string smallText = "", string details = "", string state = "", Discord.ActivityParty? party = null, Discord.ActivitySecrets? secrets = null)
+        {
+#if !LoadsonAPI
+            LoadsonInternal.DiscordRPC.UpdateRPC(largeImage, largeText, smallImage, smallText, details, state, party, secrets);
 #endif
         }
     }

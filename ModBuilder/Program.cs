@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Windows.Forms;
 
 namespace ModBuilder
@@ -12,7 +11,7 @@ namespace ModBuilder
     class Program
     {
         public const string API_ENDPOINT = "https://raw.githubusercontent.com/karlsonmodding/Loadson/deploy";
-        public const string VERSION = "v5";
+        public const string VERSION = "v6";
 
         [STAThread]
         static void Main(string[] args)
@@ -64,7 +63,7 @@ namespace ModBuilder
                 File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib", "LoadsonAPI.dll"), hc.GetByteArrayAsync(API_ENDPOINT + "/loadsonapi/LoadsonAPI.dll").GetAwaiter().GetResult());
                 File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib", "LoadsonAPI.xml"), hc.GetByteArrayAsync(API_ENDPOINT + "/loadsonapi/LoadsonAPI.xml").GetAwaiter().GetResult());
                 Console.WriteLine("ModBuilder installed succesfully the lib folder.");
-                if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LoadsonMod.csproj")))
+                if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LoadsonMod.csproj")))
                 {
                     Console.WriteLine("Enter the name of the mod here (GUID, has to be unique among other mods). To set the Display Name edit the 'metadata.txt' file.");
                     Console.Write("Mod name: ");
@@ -76,18 +75,18 @@ namespace ModBuilder
                 {
                     Console.WriteLine("Press any key to exit..");
                 }
-                
+
                 Console.ReadKey();
                 return;
             }
-            if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "metadata.txt")))
+            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "metadata.txt")))
             {
                 Console.WriteLine("Couldn't find metadata.txt file.");
                 Console.WriteLine("Either copy it from the MDK zip or start with a fresh MDK copy.");
                 Console.ReadKey();
                 return;
             }
-            if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.png")))
+            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.png")))
             {
                 Console.WriteLine("Couldn't find icon.png file.");
                 Console.WriteLine("Either copy it from the MDK zip or start with a fresh MDK copy.");
@@ -101,13 +100,13 @@ namespace ModBuilder
             Console.WriteLine("Loading metadata..");
             string metadata = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "metadata.txt"));
             string m_name = "null", m_author = "null", m_description = "null";
-            foreach(string a in metadata.Split('\n'))
+            foreach (string a in metadata.Split('\n'))
             {
                 string line = a.Trim();
                 if (line.Length == 0) continue;
                 string key = line.Substring(0, line.IndexOf('='));
                 string val = line.Substring(line.IndexOf('=') + 1); // split at first '=', so val can also have '=' inside
-                switch(key)
+                switch (key)
                 {
                     default:
                         Console.WriteLine("WARNING: Found unknown key " + key + " in metadata.");
@@ -150,7 +149,7 @@ namespace ModBuilder
                 bw.Write(m_description);
                 bw.Write(-1); // new format specifier
                 bw.Write(extDeps.Count);
-                foreach(string dep in extDeps)
+                foreach (string dep in extDeps)
                 {
                     Console.WriteLine("Adding " + Path.GetFileName(dep));
                     var bytes = File.ReadAllBytes(dep);

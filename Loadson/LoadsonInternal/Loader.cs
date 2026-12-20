@@ -1,16 +1,8 @@
 ﻿#if !LoadsonAPI
 using Discord;
 using HarmonyLib;
-using LoadsonAPI;
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LoadsonInternal
@@ -30,7 +22,6 @@ namespace LoadsonInternal
 
         public enum Platform
         {
-            Unknown,
             Win64,
             Win32,
             Linux,
@@ -59,13 +50,14 @@ namespace LoadsonInternal
             UnityEngine.Debug.Log("Hello from LoadsonInternal");
             Preferences.Load();
 
+            Console.Init();
             Application.logMessageReceived += (condition, stackTrace, _) =>
             {
-                if(Preferences.instance.unityLog) Console.Log(condition + " " + stackTrace);
+                if (Preferences.instance.unityLog) Console.Log(condition + " " + stackTrace);
             };
 
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
-            
+
             GameObject go = new GameObject("Loadson_MonoHooks");
             MonoHooks = go.AddComponent<MonoHooks>();
             UnityEngine.Object.DontDestroyOnLoad(go);
@@ -74,11 +66,21 @@ namespace LoadsonInternal
             try
             {
                 Harmony.PatchAll();
-                if(platform == Platform.Linux)
+                Harmony.Patch(AccessTools.Method(typeof(PlayerMovement), "MyInput"), transpiler: new HarmonyMethod(AccessTools.Method(typeof(InputHandler), "MyInputTranspiler")));
+                if (platform == Platform.Linux)
                 {
-                    Harmony.Patch(typeof(PlayerMovement).GetMethod("Pause", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance), postfix: new HarmonyMethod(typeof(Hook_PlayerMovement_Pause).GetMethod("PausePostfix")));
+                    Harmony.Patch(AccessTools.Method(typeof(PlayerMovement), "Pause"), postfix: new HarmonyMethod(AccessTools.Method(typeof(LinuxCursorX11Fix), "PausePostfix")));
+                    Harmony.Patch(AccessTools.Method(typeof(Game), "MainMenu"), postfix: new HarmonyMethod(AccessTools.Method(typeof(LinuxCursorX11Fix), "MainMenuPostfix")));
+                    var generic = new HarmonyMethod(AccessTools.Method(typeof(LinuxCursorX11Fix), "CenterPostfix"));
+                    Harmony.Patch(AccessTools.Method(typeof(Debug), "OpenConsole"), postfix: generic);
+                    Harmony.Patch(AccessTools.Method(typeof(Game), "Win"), postfix: generic);
+                    Harmony.Patch(AccessTools.Method(typeof(PlayerMovement), "KillPlayer"), postfix: generic);
+
+                    // warmup the cursor fix (at the expense that it may move the cursor)
+                    LinuxCursorX11Fix.CenterInWindow();
                 }
-            } catch (Exception e)
+            }
+            catch (Exception e)
             {
                 Console.Log(e.ToString());
                 Console.OpenConsole();
@@ -89,7 +91,7 @@ namespace LoadsonInternal
 
         public static void InitDiscord()
         {
-            if(!discord_lib_installed)
+            if (!discord_lib_installed)
             {
                 discord_exists = false;
                 Console.Log($"<color=red>Failed to initialize Discord. Discord Game SDK is not installed</color>");

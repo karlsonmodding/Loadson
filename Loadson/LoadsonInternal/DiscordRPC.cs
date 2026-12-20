@@ -1,17 +1,13 @@
-﻿using Discord;
+﻿#if !LoadsonAPI
+using Discord;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using UnityEngine;
 
 namespace LoadsonInternal
 {
     public class DiscordRPC
     {
-#if !LoadsonAPI
         static Activity lastActivity;
         static long timestampStart;
 
@@ -21,7 +17,7 @@ namespace LoadsonInternal
         public static void Init()
         {
             string platform_name = "";
-            switch(Loader.platform)
+            switch (Loader.platform)
             {
                 case Loader.Platform.Win64: platform_name = "[Win64] "; break;
                 case Loader.Platform.Win32: platform_name = "[Win32] "; break;
@@ -34,7 +30,7 @@ namespace LoadsonInternal
                 ApplicationId = Loader.DISCORD_CLIENTID,
                 Assets = new ActivityAssets
                 {
-                    LargeImage = "loadson",
+                    LargeImage = "loadsonv4",
                     LargeText = "Loadson v" + Version.ver,
                     SmallImage = "karlson",
                     SmallText = platform_name + "Karlson (itch.io)"
@@ -48,21 +44,9 @@ namespace LoadsonInternal
             };
             Loader.discord.GetActivityManager().UpdateActivity(lastActivity, (_) => ProcessUpdate());
         }
-#endif
-        /// <summary>
-        /// Change Discord RPC. Only non-default values will be changed.
-        /// </summary>
-        /// <param name="largeImage"></param>
-        /// <param name="largeText"></param>
-        /// <param name="smallImage"></param>
-        /// <param name="smallText"></param>
-        /// <param name="details"></param>
-        /// <param name="state"></param>
-        /// <param name="party"></param>
-        /// <param name="secrets"></param>
+
         public static void UpdateRPC(string largeImage = "", string largeText = "", string smallImage = "", string smallText = "", string details = "", string state = "", ActivityParty? party = null, ActivitySecrets? secrets = null)
         {
-#if !LoadsonAPI
             // push to pendingUpdates
             var changes = new Dictionary<string, object>();
             if (largeImage != "")
@@ -92,7 +76,7 @@ namespace LoadsonInternal
                 return;
             var changes = pendingUpdates.First();
             pendingUpdates.RemoveAt(0);
-            foreach(var change in changes)
+            foreach (var change in changes)
             {
                 switch (change.Key)
                 {
@@ -124,8 +108,6 @@ namespace LoadsonInternal
             }
             Loader.discord.GetActivityManager().UpdateActivity(lastActivity, (_) => ProcessUpdate());
         }
-#else
-        }
-#endif
     }
 }
+#endif

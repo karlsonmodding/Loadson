@@ -3,7 +3,6 @@ using HarmonyLib;
 using System;
 using System.Collections;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -15,10 +14,9 @@ namespace LoadsonInternal
     public class Hook_Managers_Start
     {
         public static bool done { get; private set; } = false;
-        public static bool unity_exporer { get; private set; } = false;
+        public static bool unity_explorer { get; private set; } = false;
         public static bool Prefix(Managers __instance)
         {
-            Console.Init();
             Console.Log("Detoured Managers.Start");
 
             ForcedCultureInfo.Install();
@@ -27,11 +25,11 @@ namespace LoadsonInternal
             Loadson.Preferences._load();
 
             // check for unity explorer
-            if(File.Exists(Path.Combine(Loader.LOADSON_ROOT, "UnityExplorer.STANDALONE.Mono.dll")))
+            if (File.Exists(Path.Combine(Loader.LOADSON_ROOT, "UnityExplorer.STANDALONE.Mono.dll")))
             {
                 Assembly obe = AppDomain.CurrentDomain.Load(File.ReadAllBytes(Path.Combine(Loader.LOADSON_ROOT, "UnityExplorer.STANDALONE.Mono.dll")));
-                obe.GetType("UnityExplorer.ExplorerStandalone").GetMethod("CreateInstance", Array.Empty<Type>()).Invoke(null, Array.Empty<object>());
-                unity_exporer = true;
+                obe.GetType("UnityExplorer.ExplorerStandalone").GetMethod("CreateInstance", Type.EmptyTypes).Invoke(null, null);
+                unity_explorer = true;
             }
 
             Loader.InitDiscord();
@@ -88,7 +86,7 @@ namespace LoadsonInternal
         // Credit: https://github.com/karlsonmodding/KarlsonTAS/blob/main/Main.cs#L109 - Mang432
         private static IEnumerator AudioPatch()
         {
-            yield return new WaitForSeconds(0.1f);
+            //yield return new WaitForSeconds(0.1f);
             Console.Log("running audio patch");
             AudioListener.volume = 1;
             AudioListener.pause = false;
@@ -112,20 +110,11 @@ namespace LoadsonInternal
     {
         public static void Postfix(ref bool ___fpsOn, ref bool ___speedOn)
         {
-            if(Preferences.instance.forceFpsAndSpeed)
+            if (Preferences.instance.forceFpsAndSpeed)
             {
                 ___fpsOn = true;
                 ___speedOn = true;
             }
-        }
-    }
-
-    public class Hook_PlayerMovement_Pause
-    {
-        public static void PausePostfix(bool ___paused)
-        {
-            if(___paused)
-                Cursor.lockState = CursorLockMode.Confined;
         }
     }
 }

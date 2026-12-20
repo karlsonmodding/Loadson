@@ -1,9 +1,5 @@
 ﻿#if !LoadsonAPI
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -62,7 +58,7 @@ namespace LoadsonInternal
             ((TextMeshProUGUI)loadsonButton.GetComponent<Button>().targetGraphic).enableWordWrapping = false;
             ((TextMeshProUGUI)loadsonButton.GetComponent<Button>().targetGraphic).text = "Loadson";
 
-            _UIHelper.InterceptButton(loadsonButton.GetComponent<Button>(), ()=>
+            _UIHelper.InterceptButton(loadsonButton.GetComponent<Button>(), () =>
             {
                 GameObject.Find("/UI").transform.Find("Settings").gameObject.SetActive(false);
                 loadsonSettings.SetActive(true);

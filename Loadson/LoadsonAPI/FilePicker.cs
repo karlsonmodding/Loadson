@@ -1,14 +1,4 @@
-﻿using LoadsonExtensions;
-using LoadsonInternal;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using UnityEngine;
+﻿using System.Collections.Generic;
 
 namespace LoadsonAPI
 {
@@ -27,7 +17,7 @@ namespace LoadsonAPI
         public static void PickFile(string title, string path, List<(string, string)> filter, OnSelect select, OnCancel cancel)
         {
 #if !LoadsonAPI
-            Launcher.FilePicker.PickFile(title, path, filter, (fileName) => ModLoader.SafeCall(() => select(fileName)), () => ModLoader.SafeCall(() => cancel()));
+            Launcher.FilePicker.PickFile(title, path, filter, (fileName) => LoadsonInternal.ModLoader.SafeCall(() => select(fileName)), () => LoadsonInternal.ModLoader.SafeCall(() => cancel()));
 #endif
         }
     }

@@ -13,15 +13,6 @@
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
@@ -29,14 +20,6 @@
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'LoadsonAPI|AnyCPU'">
-    <OutputPath>bin\LoadsonAPI\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <Optimize>true</Optimize>
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -54,6 +37,15 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../Updater/bin/Release/Updater.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/GGMPatcher.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.Utils.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.RuntimeDetour.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.Core.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.Backports.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.ILHelpers.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/MonoMod.Iced.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/Mono.Cecil.dll" />
+    <EmbeddedResource Include="../GGMPatcher/bin/Release/System.ValueTuple.dll" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>

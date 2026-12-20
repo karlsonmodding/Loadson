@@ -5,9 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace LoadsonInternal
 {
@@ -30,7 +27,7 @@ namespace LoadsonInternal
             {
                 return call();
             }
-            catch(Exception e)
+            catch (Exception e)
             {
                 Console.Log(e.ToString());
                 return default;
@@ -50,7 +47,7 @@ namespace LoadsonInternal
                     string ModAuthor = br.ReadString();
                     string ModDescription = br.ReadString();
                     int _modDepCount = br.ReadInt32();
-                    if(_modDepCount >= 0)
+                    if (_modDepCount >= 0)
                     {
                         // legacy loading
                         Console.Log("Preloading LEGACY [" + Path.GetFileName(file) + "] " + ModName + " by " + ModAuthor);
@@ -66,11 +63,11 @@ namespace LoadsonInternal
                         byte[] ModAssetBundle = br.ReadBytes(_assetBundleSize);
                         ModEntry.List.Add(new ModEntry(ModName, ModAuthor, ModDescription, ModDeps, ModWorkshopID, ModBinary, ModIcon, ModAssetBundle, file));
                     }
-                    else if(_modDepCount == -1)
+                    else if (_modDepCount == -1)
                     {
                         Console.Log("Preloading [" + Path.GetFileName(file) + "] " + ModName + " by " + ModAuthor);
                         int count = br.ReadInt32();
-                        while(count-- > 0)
+                        while (count-- > 0)
                         {
                             string name = br.ReadString();
                             System.Version ver = System.Version.Parse(br.ReadString());
@@ -84,7 +81,7 @@ namespace LoadsonInternal
                                 // pick the newer one if that's the case
                                 // else don't load this mod and show error.
                                 System.Version old_version = external_deps[name].Item1;
-                                if(old_version.Major == ver.Major)
+                                if (old_version.Major == ver.Major)
                                 {
                                     if (ver.CompareTo(old_version) > 0)
                                     {
@@ -151,6 +148,7 @@ namespace LoadsonInternal
                         ModEntry.List.Remove(mod);
                         continue;
                     }
+                    mod.instance.entry = mod;
                     SafeCall(mod.instance.OnEnable);
                     mod.enabled = true;
                     Console.Log("<i> </i>Loaded succesfully");
@@ -174,10 +172,8 @@ namespace LoadsonInternal
             }
             Console.Log("Loaded " + countall + " mods");
             LoadedMods = countall;
-            if(Loader.discord_exists)
-            {
-                DiscordRPC.UpdateRPC(details: "Playing with " + countall + " mods");
-            }
+            if (Loader.discord_exists)
+                DiscordRPC.UpdateRPC(details: "Running with " + countall + " mod" + (countall == 1 ? "" : "s"));
         }
 
         private static Assembly GenericAssemblyResolve(object sender, ResolveEventArgs args)

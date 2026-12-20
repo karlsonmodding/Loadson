@@ -1,11 +1,11 @@
 ﻿#if !LoadsonAPI
+using Mono.Cecil;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LoadsonInternal
@@ -32,9 +32,18 @@ namespace LoadsonInternal
         public bool enabled = false;
         public bool isLegacy = false;
 
+        static string ExtractGUID(byte[] asm)
+        {
+            using (var ms = new MemoryStream(asm))
+            using (var assembly = AssemblyDefinition.ReadAssembly(ms))
+            {
+                return assembly.Name.Name;
+            }
+        }
+
         public ModEntry(string _ModName, string _ModAuthor, string _ModDescription, List<string> _ModDeps, int _ModWorkshopID, byte[] _AsmData, byte[] icon, byte[] assetbundle, string filePath)
         {
-            ModGUID = _GUIDFetcher.ExtractGUID(_AsmData);
+            ModGUID = ExtractGUID(_AsmData);
             DisplayName = _ModName;
             Author = _ModAuthor;
             Description = _ModDescription;
@@ -51,7 +60,7 @@ namespace LoadsonInternal
 
         public ModEntry(string _ModName, string _ModAuthor, string _ModDescription, byte[] _AsmData, byte[] icon, byte[] assetbundle, string filePath)
         {
-            ModGUID = _GUIDFetcher.ExtractGUID(_AsmData);
+            ModGUID = ExtractGUID(_AsmData);
             DisplayName = _ModName;
             Author = _ModAuthor;
             Description = _ModDescription;
@@ -62,6 +71,12 @@ namespace LoadsonInternal
             AssetBundle = AssetBundle.LoadFromMemory(assetbundle);
             FilePath = filePath;
             isLegacy = false;
+        }
+
+        public static ModEntry GetCallingMod()
+        {
+            var target = new StackTrace().GetFrame(2).GetMethod().DeclaringType.Assembly.FullName;
+            return List.FirstOrDefault(x => x.assembly.FullName == target);
         }
     }
 }

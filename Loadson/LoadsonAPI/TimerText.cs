@@ -1,13 +1,10 @@
-﻿using HarmonyLib;
+﻿#if !LoadsonAPI
 using LoadsonInternal;
-using System;
+#endif
+using HarmonyLib;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
 using TMPro;
-using UnityEngine;
 
 namespace LoadsonAPI
 {
@@ -21,29 +18,13 @@ namespace LoadsonAPI
         /// <param name="text">Lambda function that returns a string. If result is empty string "", nothing is printed.</param>
         public static void AddText(resolver text)
         {
+            // i might also change this but eh.. it's good enough
 #if !LoadsonAPI
-            // get mod instance
-            ModEntry e = null;
-            // selector doesn't work, don't ask me why, i'm going insane
-            foreach (var a in ModEntry.List)
+            var entry = ModEntry.GetCallingMod();
+            if (entry.enabled)
             {
-
-                if (a.assembly.GetName().Name == Assembly.GetCallingAssembly().GetName().Name)
-                {
-                    e = a;
-                    break;
-                }
-            }
-            if (e == null)
-            {
-                LoadsonInternal.Console.Log("<color=red>Couldn't find matching mod for " + Assembly.GetCallingAssembly().GetName() + "</color>");
-                LoadsonInternal.Console.OpenConsole();
-                return;
-            }
-            if (e.enabled)
-            {
-                LoadsonInternal.Console.Log("<color=red>[" + e.ModGUID + "] Tried adding timer text outside of OnEnable</color>");
-                LoadsonInternal.Console.OpenConsole();
+                Console.Log("<color=red>[" + entry + "] Tried adding timer text outside of OnEnable</color>");
+                Console.OpenConsole();
                 return;
             }
             strings.Add(text);
@@ -62,7 +43,7 @@ namespace LoadsonAPI
         public static void Postfix(Timer __instance, TextMeshProUGUI ___text, float ___timer)
         {
             ___text.text = __instance.GetFormattedTime(___timer);
-            foreach(var r in TimerText.strings)
+            foreach (var r in TimerText.strings)
             {
                 string res = ModLoader.SafeCall(() => r());
                 if (res == null || res.Length == 0) continue;

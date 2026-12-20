@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿using System.IO;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LoadsonExtensions
@@ -19,10 +15,10 @@ namespace LoadsonExtensions
         {
 #if !LoadsonAPI
             using (var stream = Assembly.GetCallingAssembly().GetManifestResourceStream(resource))
+            using (var ms = new MemoryStream())
             {
-                var bytes = new byte[stream.Length];
-                stream.Read(bytes, 0, bytes.Length);
-                texture2D.LoadImage(bytes);
+                stream.CopyTo(ms); // some clanker sayed CopyTo is better than Read.
+                texture2D.LoadImage(ms.ToArray());
             }
 #endif
         }

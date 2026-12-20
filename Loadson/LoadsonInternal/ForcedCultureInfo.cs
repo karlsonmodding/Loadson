@@ -9,15 +9,13 @@
  * https://github.com/LavaGang/MelonLoader/blob/master/LICENSE.md
  */
 #if !LoadsonAPI
+#pragma warning disable IDE0051
 using HarmonyLib;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace LoadsonInternal
 {
@@ -54,7 +52,6 @@ namespace LoadsonInternal
                     catch (Exception ex) { Loadson.Console.Log($"<color=red>Exception Patching Thread Set Method {propertyInfo.Name}: {ex}</color>"); }
             }
         }
-
         private static bool GetMethod(ref CultureInfo __result)
         {
             __result = SelectedCultureInfo;
@@ -63,4 +60,5 @@ namespace LoadsonInternal
         private static bool SetMethod() => false;
     }
 }
+#pragma warning restore
 #endif

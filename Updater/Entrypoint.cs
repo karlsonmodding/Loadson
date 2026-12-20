@@ -3,32 +3,44 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Security;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Updater
 {
     public class Entrypoint
     {
-        public static void Start() => UnityEngine.SceneManagement.SceneManager.sceneLoaded += SceneManager_sceneLoaded;
+        public static void UpdaterPatched() { } // flag for Launcher to prompt game restart after v3 -> v4 update
+
+        public static void Start()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += SceneManager_sceneLoaded;
+        }
 
         public static void SceneManager_sceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode loadmode)
         {
-            if (scene.buildIndex != 0)
+            var managers = GameObject.Find("Managers (1)");
+            if (managers != null)
+                UnityEngine.Object.DestroyImmediate(managers);
+            var go = new GameObject("LoadsonUpdater");
+            go.AddComponent<SceneRetry>();
+        }
+    }
+
+    class SceneRetry : MonoBehaviour
+    {
+        public void Start()
+        {
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0)
             {
-                // retry loading first scene
                 UnityEngine.SceneManagement.SceneManager.LoadScene(0);
                 return;
             }
-            UnityEngine.Object.DestroyImmediate(UnityEngine.Object.FindObjectOfType<Managers>().gameObject);
-            var go = new GameObject("LoadsonUpdater");
-            go.AddComponent<UpdaterBehaviour>();
+            gameObject.AddComponent<UpdaterBehaviour>();
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Entrypoint.SceneManager_sceneLoaded;
         }
     }
 
@@ -38,26 +50,54 @@ namespace Updater
         public static WebClient wc;
         bool guiInit = false;
         Texture2D grayTx;
+        Texture2D[] splash;
+        Vector2[] splash_size;
         GUIStyle centerText;
         bool checking = true;
         bool failed = false;
-        List<string> update = new List<string>();
+        readonly List<string> update = new List<string>();
         bool[] checkmarks;
         string LOADSON_ROOT;
         bool downloading = false;
         int downloadProgress = 0, downloadTotal = 0;
+
+        static void LoadFromResources(Texture2D tex, string path)
+        {
+            using (var res = typeof(Entrypoint).Assembly.GetManifestResourceStream(path))
+            using (var ms = new MemoryStream())
+            {
+                res.CopyTo(ms);
+                tex.LoadImage(ms.ToArray());
+            }
+        }
+        static Vector2 CalcSize(Texture2D tex)
+        {
+            // should take up 1/4 of the screen height
+            float factor = (float)Screen.height / tex.height / 4f;
+            return new Vector2(tex.width * factor, tex.height * factor);
+        }
+
         public void Start()
         {
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
             grayTx = new Texture2D(1, 1);
             grayTx.SetPixel(0, 0, new Color(35f / 255f, 31f / 255f, 32f / 255f));
             grayTx.Apply();
+            splash = new Texture2D[]
+            {
+                Resources.GetBuiltinResource<Texture2D>("UnitySplash-cube.png"),
+                new Texture2D(1, 1),
+                new Texture2D(1, 1),
+            };
+            LoadFromResources(splash[1], "Updater.Assets.karlson.png");
+            LoadFromResources(splash[2], "Updater.Assets.loadson.png");
 
             // check if discord exists
             DiscordAPI.Check();
 
             if (Environment.GetCommandLineArgs().Contains("-debug"))
             {
+                time = 2; // skip splash screen
                 checking = false;
                 return;
             }
@@ -71,22 +111,22 @@ namespace Updater
                     var filetree = wc.DownloadString(API_ENDPOINT + "/filetree").Split('\n');
                     var hashmap_raw = wc.DownloadString(API_ENDPOINT + "/hashmap");
                     var hashmap = new Dictionary<string, string>();
-                    foreach(var hashinfo in hashmap_raw.Split('\n'))
+                    foreach (var hashinfo in hashmap_raw.Split('\n'))
                     {
                         if (hashinfo.Length == 0) continue;
                         hashmap.Add(hashinfo.Split(':')[0], hashinfo.Split(':')[1]);
                     }
-                    foreach(var _file in filetree)
+                    foreach (var _file in filetree)
                     {
                         if (_file.Length == 0) continue;
                         string root = LOADSON_ROOT;
                         string file = _file;
-                        if(file.StartsWith("/"))
+                        if (file.StartsWith("/"))
                         {
                             file = file.Substring(1);
                             root = Directory.GetCurrentDirectory();
-                        }    
-                        if(file.EndsWith("/"))
+                        }
+                        if (file.EndsWith("/"))
                         {
                             List<string> path = new List<string> { root };
                             path.AddRange(file.Substring(0, file.Length - 1).Split('/'));
@@ -106,15 +146,31 @@ namespace Updater
                         }
                     }
                     checkmarks = new bool[update.Count];
-                    for(int i = 0; i < checkmarks.Length; i++)
+                    for (int i = 0; i < checkmarks.Length; i++)
                         checkmarks[i] = true;
                     checking = false;
-                } catch(Exception ex)
+                }
+                catch (Exception ex)
                 {
-                    UnityEngine.Debug.Log(ex.ToString());
+                    Debug.Log(ex.ToString());
                     failed = true;
                 }
             }).Start();
+        }
+        float time = 0;
+        public void Update()
+        {
+            time += Time.deltaTime;
+        }
+        static float Anim(float from, float to, float time)
+        {
+            return from + (to - from) * time;
+        }
+        static void SetGUIOpacity(float opacity)
+        {
+            Color c = GUI.color;
+            c.a = opacity;
+            GUI.color = c;
         }
         public void OnGUI()
         {
@@ -123,30 +179,48 @@ namespace Updater
                 guiInit = true;
 
                 // load arial font (for cross-platform)
-                var resource_name = typeof(Entrypoint).Assembly.GetManifestResourceNames()[0];
-                AssetBundle bundle = AssetBundle.LoadFromStream(typeof(Entrypoint).Assembly.GetManifestResourceStream(resource_name));
-                Font font = bundle.LoadAsset<Font>("arial");
-                GUI.skin.font = font;
-                bundle.Unload(false);
+                GUI.skin.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
                 centerText = new GUIStyle(GUI.skin.label);
                 centerText.alignment = TextAnchor.UpperCenter;
                 centerText.fontSize = 30;
                 centerText.fontStyle = FontStyle.Bold;
+
+                splash_size = new Vector2[] { CalcSize(splash[0]), CalcSize(splash[1]), CalcSize(splash[2]) };
             }
             GUI.DrawTextureWithTexCoords(new Rect(0, 0, Screen.width, Screen.height), grayTx, new Rect(0, 0, 1, 1));
+            if (time < 1)
+            {
+                float y = Anim(3 * Screen.height / 8, 5 * Screen.height / 8, 1 - Mathf.Pow(2, -10 * time));
+                GUI.DrawTexture(new Rect(Screen.width / 2 - splash_size[0].x / 2, y, splash_size[0].x, splash_size[0].y), splash[0]);
+                SetGUIOpacity(time);
+                GUI.DrawTexture(new Rect(Screen.width / 4 - splash_size[1].x / 2, Screen.height / 8, splash_size[1].x, splash_size[1].y), splash[1]);
+                GUI.DrawTexture(new Rect(3 * Screen.width / 4 - splash_size[2].x / 2, Screen.height / 8, splash_size[2].x, splash_size[2].y), splash[2]);
+                SetGUIOpacity(1f);
+                return;
+            }
+            if (time < 2)
+            {
+                if(time > 1.5f)
+                    SetGUIOpacity((2f - time) * 2);
+                GUI.DrawTexture(new Rect(Screen.width / 2 - splash_size[0].x / 2, 5 * Screen.height / 8, splash_size[0].x, splash_size[0].y), splash[0]);
+                GUI.DrawTexture(new Rect(Screen.width / 4 - splash_size[1].x / 2, Screen.height / 8, splash_size[1].x, splash_size[1].y), splash[1]);
+                GUI.DrawTexture(new Rect(3 * Screen.width / 4 - splash_size[2].x / 2, Screen.height / 8, splash_size[2].x, splash_size[2].y), splash[2]);
+                SetGUIOpacity(1f);
+                return;
+            }
             GUI.Label(new Rect(0, 0, Screen.width, 50), "Loadson Updater", centerText);
-            if(failed)
+            if (failed)
             {
                 GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
                 {
                     GUI.Label(new Rect(5, 20, 300, 20), "Updater failed (check your internet connection)");
-                    if(GUI.Button(new Rect(5, 40, 140, 20), "Skip Updater")) { Load(); }
-                    if(GUI.Button(new Rect(155, 40, 140, 20), "Exit Game")) { Application.Quit(); }
+                    if (GUI.Button(new Rect(5, 40, 140, 20), "Skip Updater")) { Load(); }
+                    if (GUI.Button(new Rect(155, 40, 140, 20), "Exit Game")) { Application.Quit(); }
                 }, "Updater error");
                 return;
             }
-            if(checking)
+            if (checking)
             {
                 GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
                 {
@@ -177,8 +251,17 @@ namespace Updater
                 Load();
                 return;
             }
-            if(!downloading)
+            if (!downloading)
             {
+                if(updated_kernel)
+                {
+                    GUI.Window(0, new Rect(Screen.width / 2 - 100, Screen.height / 2 - 75, 200, 150), _ =>
+                    {
+                        GUI.Label(new Rect(5, 20, 190, 200), "Because the Kernel (_Loadson.dll) was updated, you need to restart the game.");
+                        if (GUI.Button(new Rect(0, 120, 200, 30), "Quit Game")) Application.Quit();
+                    }, "Restart required");
+                    return;
+                }
                 GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 150, 300, 305), _ =>
                 {
                     // TODO: calculate height
@@ -213,18 +296,18 @@ namespace Updater
         }
 
         static bool loaded = false;
+        static bool updated_kernel = false;
         void Load()
         {
-            if(loaded) return;
+            if (loaded) return;
             loaded = true;
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Entrypoint.SceneManager_sceneLoaded;
-            var assembly = Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Launcher.dll"));
-            assembly.GetType("Launcher.Entrypoint").GetMethod("Start").Invoke(null, new object[] { DiscordAPI.hasDiscord });
+            Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Launcher.dll"))
+            .GetType("Launcher.Entrypoint").GetMethod("Start").Invoke(null, new object[] { DiscordAPI.hasDiscord });
             Destroy(gameObject);
         }
         void UpdateFiles()
         {
-            if(!checkmarks.Any(x => x))
+            if (!checkmarks.Any(x => x))
             { // no files selected, go straight to loading
                 Load();
                 return;
@@ -234,7 +317,7 @@ namespace Updater
             downloadTotal = checkmarks.Count(x => x);
             new Thread(() =>
             {
-                for(int i = 0; i < update.Count; i++)
+                for (int i = 0; i < update.Count; i++)
                 {
                     if (!checkmarks[i])
                         continue;
@@ -242,6 +325,7 @@ namespace Updater
                     List<string> path;
                     if (file.StartsWith("/"))
                     {
+                        updated_kernel = true;
                         path = new List<string> { Directory.GetCurrentDirectory() };
                         file = file.Substring(1);
                     }
@@ -254,7 +338,8 @@ namespace Updater
                     ++downloadProgress;
                 }
                 downloading = false;
-                Load();
+                if(!updated_kernel)
+                    Load();
             }).Start();
         }
     }

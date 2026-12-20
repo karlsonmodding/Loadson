@@ -47,7 +47,7 @@ namespace DevKit_Bootstrapper
                 Console.ReadKey();
                 Environment.Exit(0);
             }
-            
+
             Console.WriteLine("Solution root: " + solutionRoot);
             Directory.CreateDirectory(Path.Combine(solutionRoot, "lib"));
 
@@ -67,7 +67,7 @@ namespace DevKit_Bootstrapper
             Console.WriteLine("Game root: " + gameRoot);
 
             Console.WriteLine("Copying game files..");
-            foreach(string f in Directory.GetFiles(Path.Combine(gameRoot, "Karlson_Data", "Managed")))
+            foreach (string f in Directory.GetFiles(Path.Combine(gameRoot, "Karlson_Data", "Managed")))
             {
                 if (!f.EndsWith(".dll")) continue;
                 if (Path.GetFileName(f) == "Assembly-CSharp.dll" || Path.GetFileName(f) == "Unity.TextMeshPro.dll" || Path.GetFileName(f).StartsWith("UnityEngine"))

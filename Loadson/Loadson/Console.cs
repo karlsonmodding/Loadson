@@ -1,9 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.Reflection;
 
 namespace Loadson
 {
@@ -17,6 +12,13 @@ namespace Loadson
         {
 #if !LoadsonAPI
             LoadsonInternal.Console.Log("[" + Assembly.GetCallingAssembly().GetName().Name + "] " + str);
+#endif
+        }
+
+        public static void OpenConsole()
+        {
+#if !LoadsonAPI
+            LoadsonInternal.Console.OpenConsole();
 #endif
         }
     }

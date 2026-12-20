@@ -1,10 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Updater
@@ -19,9 +15,9 @@ namespace Updater
         {
             // determine install path
             var managed_path = Application.dataPath;
-            if(managed_path.EndsWith("Karlson_Data"))
+            if (managed_path.EndsWith("Karlson_Data"))
             {
-                if(Environment.Is64BitProcess)
+                if (Environment.Is64BitProcess)
                 {
                     install_path = Path.Combine(managed_path, "Plugins", "x86_64", "discord_game_sdk.dll");
                     download_path = "/discordsdk/x86_64/discord_game_sdk.dll";
@@ -32,7 +28,7 @@ namespace Updater
                     download_path = "/discordsdk/x86/discord_game_sdk.dll";
                 }
             }
-            else if(managed_path.EndsWith("Karlson_linux_Data"))
+            else if (managed_path.EndsWith("Karlson_linux_Data"))
             {
                 install_path = Path.Combine(managed_path, "Plugins", "x86_64", "discord_game_sdk.so");
                 download_path = "/discordsdk/x86_64/discord_game_sdk.so";

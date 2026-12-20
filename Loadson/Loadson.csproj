@@ -14,15 +14,6 @@
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
@@ -31,6 +22,7 @@
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
     <DocumentationFile>bin\Release\Loadson.xml</DocumentationFile>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'LoadsonAPI|AnyCPU'">
     <OutputPath>bin\LoadsonAPI\</OutputPath>
@@ -244,8 +236,6 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Discord\ActivityManager.cs" />
-    <Compile Include="Discord\Constants.cs" />
     <Compile Include="Discord\Core.cs" />
     <Compile Include="LoadsonExtensions\Reflection.cs" />
     <Compile Include="LoadsonExtensions\Texture2D_Extensions.cs" />
@@ -258,10 +248,11 @@
     <Compile Include="LoadsonAPI\PrefabManager.cs" />
     <Compile Include="LoadsonAPI\TimerText.cs" />
     <Compile Include="LoadsonInternal\Console.cs" />
-    <Compile Include="LoadsonInternal\CrossModAPI.cs" />
     <Compile Include="LoadsonInternal\DiscordRPC.cs" />
     <Compile Include="LoadsonInternal\ForcedCultureInfo.cs" />
     <Compile Include="LoadsonInternal\HarmonyHooks.cs" />
+    <Compile Include="LoadsonInternal\InputHandler.cs" />
+    <Compile Include="LoadsonInternal\LinuxCursorX11Fix.cs" />
     <Compile Include="LoadsonInternal\Loader.cs" />
     <Compile Include="LoadsonInternal\MenuCustom.cs" />
     <Compile Include="LoadsonInternal\ModEntry.cs" />
@@ -270,7 +261,6 @@
     <Compile Include="LoadsonInternal\MonoHooks.cs" />
     <Compile Include="LoadsonInternal\Preferences.cs" />
     <Compile Include="LoadsonInternal\PreferencesCustom.cs" />
-    <Compile Include="LoadsonInternal\_GUIDFetcher.cs" />
     <Compile Include="LoadsonInternal\_UIHelper.cs" />
     <Compile Include="Loadson\Console.cs" />
     <Compile Include="Loadson\Mod.cs" />

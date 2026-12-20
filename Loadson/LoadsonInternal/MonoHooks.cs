@@ -1,11 +1,6 @@
 ﻿#if !LoadsonAPI
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LoadsonInternal
@@ -20,15 +15,15 @@ namespace LoadsonInternal
             foreach (ModEntry mod in from x in ModEntry.List where x.instance != null select x)
                 ModLoader.SafeCall(mod.instance.OnGUI);
 
-            GUI.Label(new Rect(1, Screen.height - 17, 1000, 100), string.Format("<b>Loadson v{0}</b> Loaded {1}{2} mod{3}.", Version.ver, Hook_Managers_Start.unity_exporer ? "UE and " : "", ModLoader.LoadedMods, ModLoader.LoadedMods == 1 ? "" : "s"));
+            GUI.Label(new Rect(1, Screen.height - 17, 1000, 100), string.Format("<b>Loadson v{0}</b> Loaded {1}{2} mod{3}.", Version.ver, Hook_Managers_Start.unity_explorer ? "UE and " : "", ModLoader.LoadedMods, ModLoader.LoadedMods == 1 ? "" : "s"));
         }
 
         public void Update()
         {
+            Console._update();
             foreach (ModEntry mod in from x in ModEntry.List where x.instance != null select x)
                 ModLoader.SafeCall(() => mod.instance.Update(Time.deltaTime));
-            Console._update();
-            if(Loader.discord_exists)
+            if (Loader.discord_exists)
             {
                 try
                 {

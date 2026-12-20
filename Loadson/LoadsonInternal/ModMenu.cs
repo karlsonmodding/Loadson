@@ -1,16 +1,8 @@
 ﻿#if !LoadsonAPI
 using LoadsonAPI;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace LoadsonInternal
@@ -54,7 +46,7 @@ namespace LoadsonInternal
             ScrollContainer.transform.rotation = Quaternion.Euler(0, -90, 0);
             ScrollContainer.transform.localScale = new Vector3(1f, 1f, 1f);
 
-            for(int i = 0; i < ModEntry.List.Count; i++)
+            for (int i = 0; i < ModEntry.List.Count; i++)
             {
                 GameObject img = new GameObject("Image #" + i);
                 img.transform.parent = ScrollContainer.transform;
@@ -122,14 +114,14 @@ namespace LoadsonInternal
             window = GUI.Window(windowId, window, (_) =>
             {
                 GUI.DragWindow(new Rect(0, 0, 350, 20));
-                if(GUI.Button(new Rect(350, 0, 50, 20), "Close"))
+                if (GUI.Button(new Rect(350, 0, 50, 20), "Close"))
                 {
                     viewModIdx = -1;
                     GameObject.Find("/UI").transform.Find("Mods").gameObject.SetActive(true);
                 }
                 ModEntry mod = ModEntry.List[viewModIdx];
                 GUI.DrawTexture(new Rect(5, 25, 100, 100), mod.Icon);
-                if(mod.isLegacy)
+                if (mod.isLegacy)
                 {
                     GUI.Label(new Rect(110, 25, 280, 100),
                     $"[File] {Path.GetFileName(mod.FilePath)}\n" +

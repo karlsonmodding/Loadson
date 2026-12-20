@@ -1,13 +1,8 @@
 ﻿#if !LoadsonAPI
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using UnityEngine.UI;
-using UnityEngine;
+using LoadsonAPI;
 using TMPro;
-using UnityEngine.Events;
+using UnityEngine;
+using UnityEngine.UI;
 
 namespace LoadsonInternal
 {
@@ -36,91 +31,52 @@ namespace LoadsonInternal
             sr.content.localScale = new Vector3(0.85f, 1f, 1f);
             sr.scrollSensitivity = 20f;
             ScrollView.AddComponent<Mask>();
-            selected = -1;
             RenderButtons();
         }
 
-        private static List<(string, string, List<(string, Action)>)> mainmenu = new List<(string, string, List<(string, Action)>)>();
-        private static int selected = -1;
-
-        public static void AddCategory(string id, string display, List<(string, Action)> children)
+        public static MenuEntry.Menu mainmenu = new MenuEntry.Menu("");
+        private static MenuEntry.Menu selectedMenu = mainmenu;
+        public static void EnterMenu(MenuEntry.Menu menu)
         {
-            if(mainmenu.Any(x => x.Item1 == id))
-            {
-                Console.Log("<color=red>Tried adding category with id " + id + " but it already exists.</color");
-                Console.OpenConsole();
-                return;
-            }
-            children.Insert(0, ("back", () =>
-            {
-                selected = -1;
-                RenderButtons();
-            }));
-            mainmenu.Add((id, display, children));
-        }
-        public static void RemoveCategory(string category)
-        {
-            mainmenu.Remove((from x in mainmenu where x.Item1 == category select x).FirstOrDefault());
-        }
-        public static void UpdateCategory(string id, string display, List<(string, Action)> newChildren)
-        {
-            int idx = mainmenu.FindIndex(x => x.Item1 == id);
-            if(idx == -1)
-            {
-                AddCategory(id, display, newChildren);
-                return;
-            }
-            newChildren.Insert(0, ("back", () =>
-            {
-                selected = -1;
-                RenderButtons();
-            }
-            ));
-            mainmenu[idx] = (id, display, newChildren);
+            selectedMenu = menu;
+            //RenderButtons(); -- this is called by the button click handler
         }
 
-        private static void RenderButtons()
+        public static void RenderButtons()
         {
             var container = GameObject.Find("/UI/Menu/ScrollView/ScrollContainer");
             if (container == null)
                 return;
-            for (int i = 0; i < container.transform.childCount; i++)
+            int i = 0;
+            for (; i < container.transform.childCount; i++)
                 UnityEngine.Object.Destroy(container.transform.GetChild(i).gameObject);
-            if (selected == -1)
-            {
-                for (int i = 0; i < mainmenu.Count; i++)
-                {
-                    GameObject btn = UnityEngine.Object.Instantiate(GameObject.Find("/UI/Menu/Options"));
-                    btn.transform.parent = container.transform;
-                    btn.transform.localPosition = new Vector3(-170, 50f * mainmenu.Count - 100f * i, 0f);
-                    btn.transform.rotation = Quaternion.Euler(0, 0, 0);
-                    btn.transform.localScale = new Vector3(5.6f, 2.1f, 2.1f);
-                    ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).enableWordWrapping = false;
-                    ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).text = mainmenu[i].Item2;
 
-                    var remi = i;
-                    _UIHelper.InterceptButton(btn.GetComponent<Button>(), () => { selected = remi; RenderButtons(); });
-                }
-                GameObject.Find("/UI/Menu/ScrollView").GetComponent<ScrollRect>().content.sizeDelta = new Vector2(1000, 100 + 100 * mainmenu.Count);
-                return;
-            }
-            for (int i = 0; i < mainmenu[selected].Item3.Count; i++)
+            int count = selectedMenu.children.Count;
+            i = 0;
+            if (selectedMenu.parent != null)
             {
-                GameObject btn = UnityEngine.Object.Instantiate(GameObject.Find("/UI/Menu/Options"));
-                btn.transform.parent = container.transform;
-                btn.transform.localPosition = new Vector3(-170, 50f * mainmenu[selected].Item3.Count - 100f * i, 0f);
-                btn.transform.rotation = Quaternion.Euler(0, 0, 0);
-                btn.transform.localScale = new Vector3(5.6f, 2.1f, 2.1f);
-                ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).enableWordWrapping = false;
-                ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).text = mainmenu[selected].Item3[i].Item1;
-
-                var remi = i;
-                _UIHelper.InterceptButton(btn.GetComponent<Button>(), () => { ModLoader.SafeCall(mainmenu[selected].Item3[remi].Item2); RenderButtons(); });
+                count++;
+                _UIHelper.InterceptButton(CreateButton(container, 50f * count, "Back"), () => { EnterMenu(selectedMenu.parent); RenderButtons(); });
+                i = 1;
             }
-            GameObject.Find("/UI/Menu/ScrollView").GetComponent<ScrollRect>().content.sizeDelta = new Vector2(1000, 100 + 100 * mainmenu[selected].Item3.Count);
+            foreach (var entry in selectedMenu.children)
+            {
+                _UIHelper.InterceptButton(CreateButton(container, 50f * count - 100f * i++, entry.name), () => { ModLoader.SafeCall(entry.onClick); RenderButtons(); });
+            }
+            GameObject.Find("/UI/Menu/ScrollView").GetComponent<ScrollRect>().content.sizeDelta = new Vector2(1000, 100 + 100 * count);
         }
 
-        
+        static Button CreateButton(GameObject container, float y, string text)
+        {
+            GameObject btn = UnityEngine.Object.Instantiate(GameObject.Find("/UI/Menu/Options"));
+            btn.transform.parent = container.transform;
+            btn.transform.localPosition = new Vector3(-170, y, 0f);
+            btn.transform.rotation = Quaternion.Euler(0, 0, 0);
+            btn.transform.localScale = new Vector3(5.6f, 2.1f, 2.1f);
+            ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).enableWordWrapping = false;
+            ((TextMeshProUGUI)btn.GetComponent<Button>().targetGraphic).text = text;
+            return btn.GetComponent<Button>();
+        }
     }
 }
 #endif

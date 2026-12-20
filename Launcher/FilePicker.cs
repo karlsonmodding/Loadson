@@ -246,18 +246,18 @@ namespace Launcher
         static GUIStyle dropdownButton, buttonText, dropdownText;
         public bool Draw(Rect pos)
         {
-            if(dropdownButton == null)
+            if (dropdownButton == null)
             {
                 dropdownButton = new GUIStyle(GUI.skin.button);
                 dropdownButton.normal.background = Texture2D.blackTexture;
                 dropdownButton.alignment = TextAnchor.MiddleLeft;
             }
-            if(buttonText == null)
+            if (buttonText == null)
             {
                 buttonText = new GUIStyle(GUI.skin.button);
                 buttonText.alignment = TextAnchor.MiddleLeft;
             }
-            if(dropdownText == null)
+            if (dropdownText == null)
             {
                 dropdownText = new GUIStyle(GUI.skin.label);
                 dropdownText.alignment = TextAnchor.MiddleCenter;
