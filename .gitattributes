@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+signing/*.sh text eol=lf
+Updater/Tests/*.sh text eol=lf
+signing/*.pem text eol=lf
+signing/*.key -text
+*.sig -text

@@ -1,13 +1,8 @@
-﻿using HarmonyLib;
-using Mono.Cecil.Cil;
-using System;
+﻿#if !LoadsonAPI
+using HarmonyLib;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Security.Policy;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LoadsonInternal
@@ -98,43 +93,52 @@ namespace LoadsonInternal
             // to something like:
             // call    float32 LoadsonInternal.InputHandler.Proxy.GetAxisRaw::Horizontal()
             var code = new List<CodeInstruction>(instructions);
-            for (int i = 1; i < code.Count; i++)
+            for (int i = 0; i < code.Count; i++)
             {
                 var instr = code[i];
-                var prev = code[i - 1];
-                if (instr.opcode != OpCodes.Call || !(instr.operand is MethodInfo mi) ||
-                    prev.opcode != OpCodes.Ldstr || !(prev.operand is string name))
+                if (instr.opcode != OpCodes.Call || !(instr.operand is MethodInfo mi) || mi.DeclaringType != typeof(Input))
                     continue;
-                // remove ldstr and carry over labels
+
+                var parameters = mi.GetParameters();
+                if (!mi.IsStatic || parameters.Length != 1 || parameters[0].ParameterType != typeof(string))
+                {
+                    LogInputError(mi.ToString(), "unsupported input signature");
+                    continue;
+                }
+
+                var prev = i > 0 ? code[i - 1] : null;
+                if (prev?.opcode != OpCodes.Ldstr || !(prev.operand is string name))
+                {
+                    LogInputError(mi.Name, "expected a literal input name");
+                    continue;
+                }
+
+                string call = $"{mi.Name}(\"{name}\")";
+                if (instr.labels.Count != 0 || instr.blocks.Count != 0 || prev.blocks.Count != 0)
+                {
+                    LogInputError(call, "cannot safely rewrite a branch target or exception boundary");
+                    continue;
+                }
+
+                var proxy = typeof(Proxy).GetNestedType(mi.Name)?.GetMethod(name,
+                    BindingFlags.Public | BindingFlags.Static, null, System.Type.EmptyTypes, null);
+                if (proxy == null || proxy.ReturnType != mi.ReturnType)
+                {
+                    LogInputError(call, $"missing or incompatible Proxy.{mi.Name}.{name}()");
+                    continue;
+                }
+
                 instr.labels.AddRange(prev.labels);
-                code.RemoveAt(i - 1);
-                var search = typeof(Proxy).FullName + "+" + mi.Name + ":" + name;
-                code[--i].operand = AccessTools.Method(search);
-                if (code[i].operand == null)
-                    Console.Log($"[ERROR] Couldn't find proxy function for {mi.Name}(\"{name}\"). Searched for {search}");
+                instr.operand = proxy;
+                code.RemoveAt(--i);
             }
             return code;
         }
 
-        public static IEnumerable<CodeInstruction> DebugUpdateTranspiler(IEnumerable<CodeInstruction> instructions)
+        private static void LogInputError(string call, string reason)
         {
-            var code = new List<CodeInstruction>(instructions);
-            for (int i = 1; i < code.Count; i++)
-            {
-                var instr = code[i];
-                var prev = code[i - 1];
-                if (instr.opcode != OpCodes.Call || !(instr.operand is MethodInfo mi) ||
-                    prev.opcode != OpCodes.Ldc_I4_S || !(prev.operand is sbyte value))
-                    continue;
-                // remove ldc.i4.s and carry over labels
-                instr.labels.AddRange(prev.labels);
-                code.RemoveAt(i - 1);
-                if (value == 9 && mi.Name == "GetKeyDown")
-                    code[--i].operand = AccessTools.Method(typeof(Proxy), "GetKeyDown");
-                else
-                    Console.Log($"[ERROR] Don't know how to patch Debug::Update call of GetKeyDown({value})");
-            }
-            return code;
+            Console.Log($"[ERROR] PlayerMovement.MyInput could not redirect UnityEngine.Input call {call}: {reason}. Using Unity input for this call.");
         }
     }
 }
+#endif

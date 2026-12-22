@@ -21,7 +21,7 @@ namespace Builder
             {
                 StartInfo = new ProcessStartInfo
                 {
-                    Arguments = "/C dotnet build Loadson -c LoadsonAPI",
+                    Arguments = "/C dotnet build Loadson.sln -c LoadsonAPI",
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
@@ -31,8 +31,11 @@ namespace Builder
             proc.Start();
             Console.WriteLine(proc.StandardOutput.ReadToEnd());
             proc.WaitForExit();
+            if (proc.ExitCode != 0) throw new InvalidOperationException("LoadsonAPI build failed.");
             File.Copy(Path.Combine("Loadson", "bin", "LoadsonAPI", "Loadson.dll"), Path.Combine("loadsonapi", "LoadsonAPI.dll"));
             File.Copy(Path.Combine("Loadson", "bin", "LoadsonAPI", "Loadson.xml"), Path.Combine("loadsonapi", "LoadsonAPI.xml"));
+            File.Copy(Path.Combine("Loadson.Net", "bin", "LoadsonAPI", "Loadson.Net.dll"), Path.Combine("loadsonapi", "Loadson.Net.dll"));
+            File.Copy(Path.Combine("Loadson.Net", "bin", "LoadsonAPI", "Loadson.Net.xml"), Path.Combine("loadsonapi", "Loadson.Net.xml"));
             Console.WriteLine("Building Loadson"); proc = new Process
             {
                 StartInfo = new ProcessStartInfo
@@ -47,15 +50,18 @@ namespace Builder
             proc.Start();
             Console.WriteLine(proc.StandardOutput.ReadToEnd());
             proc.WaitForExit();
+            if (proc.ExitCode != 0) throw new InvalidOperationException("Release build failed.");
             File.Copy(Path.Combine("Kernel", "bin", "Release", "_Loadson.dll"), Path.Combine("files", "_Loadson.dll"));
             File.Copy(Path.Combine("Launcher", "bin", "Release", "Launcher.dll"), Path.Combine("files", "Internal", "Launcher.dll"));
             File.Copy(Path.Combine("Loadson", "bin", "Release", "Loadson.dll"), Path.Combine("files", "Internal", "Loadson.dll"));
             File.Copy(Path.Combine("Loadson", "bin", "Release", "0Harmony.dll"), Path.Combine("files", "Internal", "Loadson deps", "0Harmony.dll"));
+            File.Copy(Path.Combine("Loadson.Net", "bin", "Release", "Loadson.Net.dll"), Path.Combine("files", "Internal", "Loadson deps", "Loadson.Net.dll"));
             Console.WriteLine("Constructing hashmap");
             File.WriteAllText("hashmap", "");
             File.AppendAllText("hashmap", "Internal/Launcher.dll:" + HashFile(Path.Combine("files", "Internal", "Launcher.dll")) + "\n");
             File.AppendAllText("hashmap", "Internal/Loadson.dll:" + HashFile(Path.Combine("files", "Internal", "Loadson.dll")) + "\n");
             File.AppendAllText("hashmap", "Internal/Loadson deps/0Harmony.dll:" + HashFile(Path.Combine("files", "Internal", "Loadson deps", "0Harmony.dll")) + "\n");
+            File.AppendAllText("hashmap", "Internal/Loadson deps/Loadson.Net.dll:" + HashFile(Path.Combine("files", "Internal", "Loadson deps", "Loadson.Net.dll")) + "\n");
             File.AppendAllText("hashmap", "/_Loadson.dll:" + HashFile(Path.Combine("files", "_Loadson.dll")) + "\n");
         }
 

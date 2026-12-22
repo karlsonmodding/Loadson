@@ -58,6 +58,29 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Updater\Updater.csproj">
+      <Project>{00AF0914-85A6-410E-99A8-91CB7012A72F}</Project>
+      <Name>Updater</Name>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\Loadson.Net\Loadson.Net.csproj">
+      <Project>{D89B0918-ACB6-493A-B82A-50B8506F5E0F}</Project>
+      <Name>Loadson.Net</Name>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="DependencyPrompt.cs" />
+    <Compile Include="LinuxDependencies.cs" />
+    <Compile Include="..\signing\ModRevocations.cs" Link="ModRevocations.cs" />
+    <Compile Include="..\Updater\RootSignature.cs" Link="RootSignature.cs" />
+    <Compile Include="ModPackage.cs" />
+    <Compile Include="ModPolicy.cs" />
+    <Compile Include="ModDetails.cs" />
+    <Compile Include="ModReader.cs" />
+    <Compile Include="KarlsonMP.cs" />
+    <Compile Include="ModUpdates.cs" />
+    <Compile Include="ModInstaller.cs" />
     <Compile Include="Entrypoint.cs" />
     <Compile Include="FilePicker.cs" />
     <Compile Include="KeyBinds.cs" />

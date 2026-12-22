@@ -1,5 +1,6 @@
 ﻿#if !LoadsonAPI
 using Loadson;
+using LoadsonPackages;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -34,92 +35,134 @@ namespace LoadsonInternal
             }
         }
 
-        static readonly Dictionary<string, (System.Version, byte[])> external_deps = new Dictionary<string, (System.Version, byte[])>();
+        static readonly Dictionary<string, (System.Version, byte[])> external_deps = new Dictionary<string, (System.Version, byte[])>(StringComparer.OrdinalIgnoreCase);
+
+        static readonly HashSet<string> pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> signedMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool SignedHeader(string file)
+        {
+            using (var reader = new ModReader(file))
+            {
+                reader.ReadString();
+                reader.ReadString();
+                reader.ReadString();
+                return reader.ReadInt32() == ModPackage.Signed;
+            }
+        }
 
         public static void BuildList()
         {
             Console.Log("Loadson root: " + Loader.LOADSON_ROOT);
-            foreach (string file in from x in Directory.GetFiles(Path.Combine(Loader.LOADSON_ROOT, "Mods")) where x.EndsWith(".klm") select x)
+            var files = Directory.GetFiles(Path.Combine(Loader.LOADSON_ROOT, "Mods"))
+                .Where(file => file.EndsWith(".klm", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(file => SafeCall(() => SignedHeader(file)))
+                .ThenBy(file => file, StringComparer.Ordinal);
+            foreach (string file in files)
+                SafeCall(() => Preload(file));
+        }
+
+        private static void Preload(string file)
+        {
+            Console.Log("Preloading " + Path.GetFileName(file));
+            using (var reader = new ModReader(file))
             {
-                using (BinaryReader br = new BinaryReader(File.OpenRead(file)))
+                string name = reader.ReadString();
+                string author = reader.ReadString();
+                string description = reader.ReadString();
+                int format = reader.ReadInt32();
+                if (format != ModPackage.Signed && !ModPolicy.AllowUnsigned(reader.BaseStream))
                 {
-                    string ModName = br.ReadString();
-                    string ModAuthor = br.ReadString();
-                    string ModDescription = br.ReadString();
-                    int _modDepCount = br.ReadInt32();
-                    if (_modDepCount >= 0)
+                    Console.Log($"Skipping unsigned mod {Path.GetFileName(file)} under {ModPolicy.Mode} policy.");
+                    return;
+                }
+                if (format >= 0)
+                {
+                    var dependencies = new List<string>();
+                    for (int i = 0; i < format; i++)
+                        dependencies.Add(reader.ReadString());
+                    int workshop = reader.ReadInt32();
+                    byte[] binary = reader.ReadSection();
+                    CheckModName(ModEntry.ExtractGUID(binary));
+                    ModEntry.List.Add(new ModEntry(name, author, description, dependencies, workshop,
+                        binary, reader.ReadSection(), reader.ReadSection(), file));
+                    return;
+                }
+                var package = ModPackage.Read(reader, format, ModEntry.ExtractGUID);
+
+                string id = package.AssemblyId ?? ModEntry.ExtractGUID(package.Binary);
+                CheckModName(id);
+                bool signed = package.Signer != null;
+                // Commit dependency choices only after the entire mod is accepted.
+                var pending = new Dictionary<string, (System.Version, byte[])>(external_deps.Comparer);
+                foreach (var dep in package.Dependencies)
+                {
+                    string dependency = dep.Name;
+                    var version = dep.Version;
+                    byte[] data = dep.Data;
+                    using (var stream = new MemoryStream(data))
+                    using (var assembly = Mono.Cecil.AssemblyDefinition.ReadAssembly(stream))
                     {
-                        // legacy loading
-                        Console.Log("Preloading LEGACY [" + Path.GetFileName(file) + "] " + ModName + " by " + ModAuthor);
-                        List<string> ModDeps = new List<string>();
-                        for (int i = 0; i < _modDepCount; i++)
-                            ModDeps.Add(br.ReadString());
-                        int ModWorkshopID = br.ReadInt32();
-                        int _modSize = br.ReadInt32();
-                        byte[] ModBinary = br.ReadBytes(_modSize);
-                        int _iconSize = br.ReadInt32();
-                        byte[] ModIcon = br.ReadBytes(_iconSize);
-                        int _assetBundleSize = br.ReadInt32();
-                        byte[] ModAssetBundle = br.ReadBytes(_assetBundleSize);
-                        ModEntry.List.Add(new ModEntry(ModName, ModAuthor, ModDescription, ModDeps, ModWorkshopID, ModBinary, ModIcon, ModAssetBundle, file));
+                        if (assembly.Name.Name != dependency || assembly.Name.Version != version)
+                            throw new InvalidDataException($"Skipping {id}: incorrect identity for {dependency}.");
                     }
-                    else if (_modDepCount == -1)
+                    if (signedMods.Contains(dependency) || (signed && (string.Equals(id, dependency, StringComparison.OrdinalIgnoreCase) ||
+                        pending.ContainsKey(dependency) || HasRuntimeAssembly(dependency))))
+                        throw new InvalidDataException($"Skipping {id}: cannot bind signed dependency {dependency} unambiguously.");
+                    if (pending.TryGetValue(dependency, out var current) ||
+                        external_deps.TryGetValue(dependency, out current))
                     {
-                        Console.Log("Preloading [" + Path.GetFileName(file) + "] " + ModName + " by " + ModAuthor);
-                        int count = br.ReadInt32();
-                        while (count-- > 0)
+                        if (signed || pinned.Contains(dependency))
                         {
-                            string name = br.ReadString();
-                            System.Version ver = System.Version.Parse(br.ReadString());
-                            Console.Log($"  External dependency {name} ({ver})");
-                            byte[] bytes = br.ReadBytes(br.ReadInt32());
-                            if (!external_deps.ContainsKey(name))
-                                external_deps.Add(name, (ver, bytes));
-                            else
-                            {
-                                // check if versions are compatible (ie major is the same)
-                                // pick the newer one if that's the case
-                                // else don't load this mod and show error.
-                                System.Version old_version = external_deps[name].Item1;
-                                if (old_version.Major == ver.Major)
-                                {
-                                    if (ver.CompareTo(old_version) > 0)
-                                    {
-                                        external_deps[name] = (ver, bytes);
-                                        Console.Log($"    Using this version instead of the previously loaded one.");
-                                    }
-                                    else
-                                    {
-                                        Console.Log($"    Ignored because a newer or the same version is already loaded.");
-                                    }
-                                }
-                                else
-                                {
-                                    Console.Log($"    <color=red>This version is incompatible with the already loaded one ({old_version}).\n    Not loading this mod due to this conflict.</color>");
-                                    continue;
-                                }
-                            }
+                            if (!current.Item2.SequenceEqual(data))
+                                throw new InvalidDataException($"Skipping {id}: {dependency} differs from a signed dependency.");
+                            continue;
                         }
-                        int _modSize = br.ReadInt32();
-                        byte[] ModBinary = br.ReadBytes(_modSize);
-                        int _iconSize = br.ReadInt32();
-                        byte[] ModIcon = br.ReadBytes(_iconSize);
-                        int _assetBundleSize = br.ReadInt32();
-                        byte[] ModAssetBundle = br.ReadBytes(_assetBundleSize);
-                        ModEntry.List.Add(new ModEntry(ModName, ModAuthor, ModDescription, ModBinary, ModIcon, ModAssetBundle, file));
+                        if (current.Item1.Major != version.Major)
+                        {
+                            Console.Log($"Skipping {name}: {dependency} {version} conflicts with {current.Item1}.");
+                            return;
+                        }
+                        if (current.Item1 >= version) continue;
                     }
-                    else
-                    {
-                        Console.Log("<color=red>[" + Path.GetFileName(file) + "] " + ModName + " by " + ModAuthor + " reported unknown mod version " + (-_modDepCount) + ".</color>");
-                        continue;
-                    }
+                    pending[dependency] = (version, data);
+                }
+                ModEntry.List.Add(new ModEntry(name, author, description, package.Binary, package.Icon, package.Bundle, file)
+                {
+                    Signer = package.Signer,
+                    DepsRef = package.Dependencies.Select(dep => $"{dep.Name} {dep.Version}").ToArray()
+                });
+                Console.Log(package.Signer == null ? "Unsigned mod" : "Verified mod signer: " + package.Signer);
+                foreach (var dependency in pending)
+                    external_deps[dependency.Key] = dependency.Value;
+                if (signed)
+                {
+                    signedMods.Add(id);
+                    foreach (var dep in package.Dependencies) pinned.Add(dep.Name);
                 }
             }
         }
 
+        private static void CheckModName(string id)
+        {
+            if (signedMods.Contains(id) || pinned.Contains(id))
+                throw new InvalidDataException($"Assembly {id} is already reserved by a signed mod.");
+        }
+
+        private static bool HasRuntimeAssembly(string name)
+        {
+            return AppDomain.CurrentDomain.GetAssemblies().Any(assembly =>
+                string.Equals(assembly.GetName().Name, name, StringComparison.OrdinalIgnoreCase)) ||
+                File.Exists(Path.Combine(Loader.LOADSON_ROOT, "Internal", "Loadson deps", name + ".dll")) ||
+                File.Exists(Path.Combine(UnityEngine.Application.dataPath, "Managed", name + ".dll"));
+        }
+
         public static int LoadedMods { get; private set; } = 0;
+        internal static bool HasUnsignedMods { get; private set; }
+        static bool allowLegacyDependencies;
         public static void LoadList()
         {
+            allowLegacyDependencies = ModPolicy.Mode != TrustMode.Strict;
             Console.Log("Injecting assembly resolve");
             AppDomain.CurrentDomain.AssemblyResolve += GenericAssemblyResolve;
             Console.Log("Loading mods..");
@@ -127,23 +170,18 @@ namespace LoadsonInternal
             while (loadedMods > 0)
             {
                 loadedMods = 0;
-                foreach (ModEntry mod in from x in ModEntry.List where x.Deps.Count == 0 && x.instance == null select x)
+                foreach (var mod in ModEntry.List.Where(x => x.Deps.Count == 0 && x.instance == null).ToArray())
                 {
                     Console.Log("Loading " + mod.DisplayName);
-                    mod.assembly = AppDomain.CurrentDomain.Load(mod.AsmData);
-                    Type t = (from x in mod.assembly.GetTypes()
-                              where x.BaseType == typeof(Mod)
-                              select x).FirstOrDefault();
-                    if (t == null)
+                    mod.instance = SafeCall(() =>
                     {
-                        Console.Log("<color=red> Couldn't find base type</color>");
-                        Console.OpenConsole();
-                        continue;
-                    }
-                    mod.instance = (Mod)Activator.CreateInstance(t, null);
+                        mod.assembly = AppDomain.CurrentDomain.Load(mod.AsmData);
+                        var type = mod.assembly.GetTypes().FirstOrDefault(t => t.BaseType == typeof(Mod) && !t.IsAbstract);
+                        if (type == null) throw new InvalidDataException("Missing Mod class in " + mod.FilePath);
+                        return (Mod)Activator.CreateInstance(type);
+                    });
                     if (mod.instance == null)
                     {
-                        Console.Log("<color=red> Loading failed..</color>");
                         Console.OpenConsole();
                         ModEntry.List.Remove(mod);
                         continue;
@@ -151,7 +189,6 @@ namespace LoadsonInternal
                     mod.instance.entry = mod;
                     SafeCall(mod.instance.OnEnable);
                     mod.enabled = true;
-                    Console.Log("<i> </i>Loaded succesfully");
 
                     foreach (ModEntry clear in from x in ModEntry.List where x.Deps.Contains(mod.ModGUID) select x) clear.Deps.Remove(mod.ModGUID);
                     loadedMods++;
@@ -161,7 +198,7 @@ namespace LoadsonInternal
             if (countall < ModEntry.List.Count)
             {
                 Console.Log("<color=red>Not all mods were loaded</color>");
-                foreach (ModEntry mod in from x in ModEntry.List where x.Deps.Count > 0 select x)
+                foreach (var mod in ModEntry.List.Where(x => x.Deps.Count > 0).ToArray())
                 {
                     string s = "";
                     foreach (string d in mod.Deps) s += d + ',';
@@ -172,6 +209,7 @@ namespace LoadsonInternal
             }
             Console.Log("Loaded " + countall + " mods");
             LoadedMods = countall;
+            HasUnsignedMods = ModEntry.List.Any(mod => mod.enabled && mod.Signer == null);
             if (Loader.discord_exists)
                 DiscordRPC.UpdateRPC(details: "Running with " + countall + " mod" + (countall == 1 ? "" : "s"));
         }
@@ -189,10 +227,13 @@ namespace LoadsonInternal
                 return Assembly.Load(external_deps[Name.Name].Item2);
 
             // common deps will also get depracated in favor of embedded ones
-            resolved = Path.Combine(Loader.LOADSON_ROOT, "Internal", "Common deps", Name.Name + ".dll");
-            if (File.Exists(resolved)) return Assembly.LoadFile(resolved);
+            if (allowLegacyDependencies)
+            {
+                resolved = Path.Combine(Loader.LOADSON_ROOT, "Internal", "Common deps", Name.Name + ".dll");
+                if (File.Exists(resolved)) return Assembly.LoadFile(resolved);
+            }
 
-            ModEntry resolveMod = (from x in ModEntry.List where x.assembly.FullName == args.Name select x).FirstOrDefault(null);
+            ModEntry resolveMod = ModEntry.List.FirstOrDefault(x => x.assembly?.FullName == args.Name);
             if (resolveMod != null) return resolveMod.assembly;
 
             return null; // jump to next

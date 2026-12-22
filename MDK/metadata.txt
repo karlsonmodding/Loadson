@@ -1,0 +1,3 @@
+displayname=Mod Name
+author=Your Name
+description=long, complex description here.\nYou can add line breaks with \n

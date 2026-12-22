@@ -50,19 +50,20 @@ namespace LoadsonInternal
             UnityEngine.Debug.Log("Hello from LoadsonInternal");
             Preferences.Load();
 
+            LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
+
             Console.Init();
             Application.logMessageReceived += (condition, stackTrace, _) =>
             {
                 if (Preferences.instance.unityLog) Console.Log(condition + " " + stackTrace);
             };
 
-            LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
-
             GameObject go = new GameObject("Loadson_MonoHooks");
             MonoHooks = go.AddComponent<MonoHooks>();
             UnityEngine.Object.DontDestroyOnLoad(go);
 
             Harmony = new Harmony("loadson");
+            UnsecureHTTP.RunPatches(Harmony);
             try
             {
                 Harmony.PatchAll();

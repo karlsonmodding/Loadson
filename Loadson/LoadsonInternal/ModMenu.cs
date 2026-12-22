@@ -1,6 +1,6 @@
 ﻿#if !LoadsonAPI
 using LoadsonAPI;
-using System.IO;
+using LoadsonPackages;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -53,7 +53,10 @@ namespace LoadsonInternal
                 img.transform.localPosition = new Vector3(-515, -75 + 85 * ModEntry.List.Count - 170 * i, 0);
                 img.transform.rotation = Quaternion.Euler(0, -90, 0);
                 img.transform.localScale = new Vector3(1f, 1f, 1f);
-                img.AddComponent<Image>().sprite = Sprite.Create(ModEntry.List[i].Icon, new Rect(0, 0, ModEntry.List[0].Icon.width, ModEntry.List[0].Icon.height), new Vector2(0, 0));
+                var icon = ModEntry.List[i].Icon;
+                var image = img.AddComponent<Image>();
+                image.preserveAspect = true;
+                image.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), Vector2.zero);
                 GameObject text = new GameObject("Name #" + i);
                 text.transform.parent = ScrollContainer.transform;
                 text.transform.localPosition = new Vector3(-400, -75 + 85 * ModEntry.List.Count - 170 * i, 0);
@@ -65,7 +68,7 @@ namespace LoadsonInternal
                 desc.transform.localPosition = new Vector3(-400, -75 + 85 * ModEntry.List.Count - 170 * i - 50, 0);
                 desc.transform.rotation = Quaternion.Euler(0, -90, 0);
                 desc.transform.localScale = new Vector3(1f, 1f, 1f);
-                desc.AddComponent<TextMeshProUGUI>().text = "by " + ModEntry.List[i].Author;
+                desc.AddComponent<TextMeshProUGUI>().text = ModEntry.List[i].Signer == null ? "Unsigned | " + ModEntry.List[i].Author : "Signed by " + ModEntry.List[i].Signer;
 
                 GameObject btn1 = UnityEngine.Object.Instantiate(GO_ModsUI.transform.Find("Back").gameObject);
                 btn1.transform.parent = ScrollContainer.transform;
@@ -81,7 +84,9 @@ namespace LoadsonInternal
 
                 int remi = i;
                 _UIHelper.InterceptButton(btn1.GetComponent<Button>(), () => {
+                    details = new ModDetails(ModEntry.List[remi].AsmData);
                     viewModIdx = remi;
+                    returnMenu = GO_ModsUI;
                     GO_ModsUI.SetActive(false);
                 });
             }
@@ -106,43 +111,23 @@ namespace LoadsonInternal
 
         private static int viewModIdx = -1;
 
-        private static Rect window = new Rect((Screen.width - 400) / 2, (Screen.height - 450) / 2, 400, 450);
+        private static ModDetails details;
+        private static GameObject returnMenu;
 
         public static void _ongui()
         {
-            if (viewModIdx == -1) return;
-            window = GUI.Window(windowId, window, (_) =>
-            {
-                GUI.DragWindow(new Rect(0, 0, 350, 20));
-                if (GUI.Button(new Rect(350, 0, 50, 20), "Close"))
-                {
-                    viewModIdx = -1;
-                    GameObject.Find("/UI").transform.Find("Mods").gameObject.SetActive(true);
-                }
-                ModEntry mod = ModEntry.List[viewModIdx];
-                GUI.DrawTexture(new Rect(5, 25, 100, 100), mod.Icon);
-                if (mod.isLegacy)
-                {
-                    GUI.Label(new Rect(110, 25, 280, 100),
-                    $"[File] {Path.GetFileName(mod.FilePath)}\n" +
-                    $"[GUID] {mod.ModGUID}\n" +
-                    $"[Name] {mod.DisplayName}\n" +
-                    $"[Author] {mod.Author}\n" +
-                    $"[Deps] ({mod.DepsRef.Length}) {string.Join(", ", mod.DepsRef)} <color=yellow>This mod uses a legacy format</color>.\n" +
-                    (mod.AssetBundle != null ? "This mod has an AssetBundle" : "This mod does not have an AssetBundle"));
-                }
-                else
-                {
-                    GUI.Label(new Rect(110, 25, 280, 100),
-                    $"[File] {Path.GetFileName(mod.FilePath)}\n" +
-                    $"[GUID] {mod.ModGUID}\n" +
-                    $"[Name] {mod.DisplayName}\n" +
-                    $"[Author] {mod.Author}\n\n" +
-                    (mod.AssetBundle != null ? "This mod has an AssetBundle" : "This mod does not have an AssetBundle"));
-                }
-                GUI.Box(new Rect(5, 130, 390, 315), "");
-                GUI.Label(new Rect(10, 135, 380, 305), mod.Description);
-            }, "Mod Details");
+            if (viewModIdx < 0 || viewModIdx >= ModEntry.List.Count) return;
+            ModEntry mod = ModEntry.List[viewModIdx];
+            details.Draw(windowId, mod.FilePath, mod.Signer, mod.DisplayName, mod.Author, mod.Description,
+                mod.DepsRef, mod.Icon, mod.isLegacy, mod.AssetBundle != null, CloseDetails);
+        }
+
+        private static void CloseDetails()
+        {
+            viewModIdx = -1;
+            details = null;
+            if (returnMenu != null) returnMenu.SetActive(true);
+            returnMenu = null;
         }
 
         private static int windowId = -1;

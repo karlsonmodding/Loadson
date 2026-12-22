@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Security;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Threading;
 using UnityEngine;
 
@@ -47,19 +45,17 @@ namespace Updater
     class UpdaterBehaviour : MonoBehaviour
     {
         public const string API_ENDPOINT = "https://raw.githubusercontent.com/karlsonmodding/Loadson/refs/heads/deploy";
-        public static WebClient wc;
         bool guiInit = false;
         Texture2D grayTx;
         Texture2D[] splash;
         Vector2[] splash_size;
         GUIStyle centerText;
-        bool checking = true;
-        bool failed = false;
+        volatile bool checking = true, failed, downloading, load;
+        volatile int downloadProgress;
+        bool canLaunch;
+        SignedRelease release;
         readonly List<string> update = new List<string>();
-        bool[] checkmarks;
         string LOADSON_ROOT;
-        bool downloading = false;
-        int downloadProgress = 0, downloadTotal = 0;
 
         static void LoadFromResources(Texture2D tex, string path)
         {
@@ -97,57 +93,25 @@ namespace Updater
 
             if (Environment.GetCommandLineArgs().Contains("-debug"))
             {
+                DiscordAPI.needToDownload = false;
                 time = 2; // skip splash screen
                 checking = false;
                 return;
             }
 
-            ServicePointManager.ServerCertificateValidationCallback = new RemoteCertificateValidationCallback(delegate { return true; });
-            wc = new WebClient();
             new Thread(() =>
             {
                 try
                 {
-                    var filetree = wc.DownloadString(API_ENDPOINT + "/filetree").Split('\n');
-                    var hashmap_raw = wc.DownloadString(API_ENDPOINT + "/hashmap");
-                    var hashmap = new Dictionary<string, string>();
-                    foreach (var hashinfo in hashmap_raw.Split('\n'))
-                    {
-                        if (hashinfo.Length == 0) continue;
-                        hashmap.Add(hashinfo.Split(':')[0], hashinfo.Split(':')[1]);
-                    }
-                    foreach (var _file in filetree)
-                    {
-                        if (_file.Length == 0) continue;
-                        string root = LOADSON_ROOT;
-                        string file = _file;
-                        if (file.StartsWith("/"))
-                        {
-                            file = file.Substring(1);
-                            root = Directory.GetCurrentDirectory();
-                        }
-                        if (file.EndsWith("/"))
-                        {
-                            List<string> path = new List<string> { root };
-                            path.AddRange(file.Substring(0, file.Length - 1).Split('/'));
-                            if (!Directory.Exists(Path.Combine(path.ToArray())))
-                                Directory.CreateDirectory(Path.Combine(path.ToArray()));
-                        }
-                        else
-                        {
-                            List<string> path = new List<string> { root };
-                            path.AddRange(file.Split('/'));
-                            if (!File.Exists(Path.Combine(path.ToArray())))
-                                update.Add(file);
-                            else if (hashmap.ContainsKey(_file) && hashmap[_file] != CheckHash(Path.Combine(path.ToArray())))
-                            {
-                                update.Add(_file);
-                            }
-                        }
-                    }
-                    checkmarks = new bool[update.Count];
-                    for (int i = 0; i < checkmarks.Length; i++)
-                        checkmarks[i] = true;
+                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal", "Loadson deps"));
+                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal", "Common deps"));
+                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Mods", "Disabled"));
+                    canLaunch = SignedRelease.Targets.All(file => File.Exists(Destination(file)));
+                    release = new SignedRelease(Download("/release.key", 2048), Download("/release.key.sig", 384),
+                        Download("/manifest", 4096), Download("/manifest.sig", 384));
+                    release.Remember(StatePath);
+                    foreach (string file in SignedRelease.Targets)
+                        if (!release.Matches(file, Destination(file))) update.Add(file);
                     checking = false;
                 }
                 catch (Exception ex)
@@ -158,9 +122,44 @@ namespace Updater
             }).Start();
         }
         float time = 0;
+        string StatePath => Path.Combine(LOADSON_ROOT, "Internal", "release.state");
+
+        string Destination(string file) => file == SignedRelease.Kernel
+            ? Path.Combine(Directory.GetCurrentDirectory(), file)
+            : Path.Combine(LOADSON_ROOT, file.Replace('/', Path.DirectorySeparatorChar));
+
+        internal static byte[] Download(string path, int limit, CancellationToken cancellation = default)
+        {
+            var request = (HttpWebRequest)WebRequest.Create(API_ENDPOINT + path);
+            // Unity 2019 cannot reliably validate the host chain. Only this request
+            // uses the exception. SignedRelease or the SDK digest authenticates the bytes.
+            request.ServerCertificateValidationCallback = (sender, cert, chain, errors) => true;
+            request.AllowAutoRedirect = false;
+            request.Timeout = 30000;
+            request.ReadWriteTimeout = 30000;
+            using (cancellation.Register(request.Abort))
+            using (var response = (HttpWebResponse)request.GetResponse())
+            using (var input = response.GetResponseStream())
+            using (var output = new MemoryStream())
+            {
+                if (response.StatusCode != HttpStatusCode.OK) throw new WebException("Unexpected HTTP status: " + response.StatusCode);
+                var buffer = new byte[16384];
+                int count;
+                while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    if (output.Length + count > limit) throw new InvalidDataException("Oversized download: " + path);
+                    output.Write(buffer, 0, count);
+                }
+                return output.ToArray();
+            }
+        }
+
         public void Update()
         {
+            DiscordAPI.Poll(LOADSON_ROOT);
             time += Time.deltaTime;
+            if (load)
+                Load();
         }
         static float Anim(float from, float to, float time)
         {
@@ -214,8 +213,8 @@ namespace Updater
             {
                 GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
                 {
-                    GUI.Label(new Rect(5, 20, 300, 20), "Updater failed (check your internet connection)");
-                    if (GUI.Button(new Rect(5, 40, 140, 20), "Skip Updater")) { Load(); }
+                    GUI.Label(new Rect(5, 20, 300, 20), "Could not verify or install update. See log.");
+                    if (canLaunch && GUI.Button(new Rect(5, 40, 140, 20), "Use installed files")) { Load(); }
                     if (GUI.Button(new Rect(155, 40, 140, 20), "Exit Game")) { Application.Quit(); }
                 }, "Updater error");
                 return;
@@ -234,15 +233,15 @@ namespace Updater
                 if (!DiscordAPI.downloading)
                     GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
                     {
-                        GUI.Label(new Rect(5, 20, 300, 20), "Discord Game SDK is not installed.");
-                        if (GUI.Button(new Rect(5, 40, 140, 20), "Install Now")) DiscordAPI.Download();
-                        if (GUI.Button(new Rect(155, 40, 140, 20), "Don't Install")) DiscordAPI.needToDownload = false;
+                        GUI.Label(new Rect(5, 20, 300, 20), DiscordAPI.Failed ? "Discord SDK install failed. See log." : "Discord Game SDK is not installed.");
+                        if (GUI.Button(new Rect(5, 40, 140, 20), DiscordAPI.Failed ? "Retry" : "Install Now")) DiscordAPI.Download();
+                        if (GUI.Button(new Rect(155, 40, 140, 20), "Skip Discord")) DiscordAPI.Skip();
                     }, "Discord API");
                 else
                     GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
                     {
-                        GUI.Label(new Rect(5, 20, 300, 20), "Please wait..");
-                        GUI.Label(new Rect(5, 40, 300, 20), "Downloading Discord Game SDK");
+                        GUI.Label(new Rect(5, 20, 300, 20), "Downloading Discord Game SDK...");
+                        if (GUI.Button(new Rect(5, 40, 290, 20), "Continue without Discord")) DiscordAPI.Skip();
                     }, "Discord API");
                 return;
             }
@@ -262,39 +261,26 @@ namespace Updater
                     }, "Restart required");
                     return;
                 }
-                GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 150, 300, 305), _ =>
+                GUI.Window(0, new Rect(Screen.width / 2 - 170, Screen.height / 2 - 52, 340, 104), _ =>
                 {
-                    // TODO: calculate height
-                    scrollPos = GUI.BeginScrollView(new Rect(5, 20, 290, 255), scrollPos, new Rect(0, 0, 275, update.Count * 20 + 25));
-                    GUI.Label(new Rect(0, 0, 280, 20), "The following files need to be updated:");
-                    for (int i = 0; i < update.Count; i++)
-                        checkmarks[i] = GUI.Toggle(new Rect(0, 20 + 20 * i, 280, 20), checkmarks[i], update[i]);
-                    GUI.EndScrollView();
-                    if (GUI.Button(new Rect(5, 280, 140, 20), checkmarks.All(x => x) ? "Update all files" : checkmarks.Any(x => x) ? "Update selected files" : "Don't update")) { UpdateFiles(); }
-                    if (GUI.Button(new Rect(155, 280, 140, 20), "Exit Game")) { Application.Quit(); }
-                }, "Updater list");
+                    GUI.Label(new Rect(10, 22, 320, 44), canLaunch
+                        ? "Install the complete Loadson update now?"
+                        : "Install Loadson now? Required files are missing. Choosing No will close the game.");
+                    if (GUI.Button(new Rect(10, 72, 155, 25), "Yes")) UpdateFiles();
+                    if (GUI.Button(new Rect(175, 72, 155, 25), "No"))
+                    {
+                        if (canLaunch) Load();
+                        else Application.Quit();
+                    }
+                }, "Loadson update");
                 return;
             }
             GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
             {
                 GUI.Label(new Rect(5, 20, 300, 20), "Please wait, downloading files..");
-                GUI.Label(new Rect(5, 40, 300, 20), $"Progress: {downloadProgress} / {downloadTotal}");
+                GUI.Label(new Rect(5, 40, 300, 20), $"Progress: {downloadProgress} / {update.Count}");
             }, "Updating files");
         }
-        Vector2 scrollPos = new Vector2(0, 0);
-
-        static string CheckHash(string filename)
-        {
-            using (var md5 = MD5.Create())
-            {
-                using (var stream = File.OpenRead(filename))
-                {
-                    var hash = md5.ComputeHash(stream);
-                    return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
-                }
-            }
-        }
-
         static bool loaded = false;
         static bool updated_kernel = false;
         void Load()
@@ -307,39 +293,33 @@ namespace Updater
         }
         void UpdateFiles()
         {
-            if (!checkmarks.Any(x => x))
-            { // no files selected, go straight to loading
-                Load();
-                return;
-            }
             downloading = true;
             downloadProgress = 0;
-            downloadTotal = checkmarks.Count(x => x);
             new Thread(() =>
             {
-                for (int i = 0; i < update.Count; i++)
+                try
                 {
-                    if (!checkmarks[i])
-                        continue;
-                    var file = update[i];
-                    List<string> path;
-                    if (file.StartsWith("/"))
+                    release.Remember(StatePath);
+                    release.Install(update, Destination, file =>
+                    {
+                        var bytes = Download("/files/" + file.Replace(" ", "%20"), 64 * 1024 * 1024);
+                        ++downloadProgress;
+                        return bytes;
+                    });
+                    if (update.Contains(SignedRelease.Kernel))
                     {
                         updated_kernel = true;
-                        path = new List<string> { Directory.GetCurrentDirectory() };
-                        file = file.Substring(1);
+                        downloading = false;
                     }
                     else
-                    {
-                        path = new List<string> { LOADSON_ROOT };
-                    }
-                    path.AddRange(file.Split('/'));
-                    File.WriteAllBytes(Path.Combine(path.ToArray()), wc.DownloadData(API_ENDPOINT + "/files/" + file.Replace(" ", "%20")));
-                    ++downloadProgress;
+                        load = true; // run the Load() method on main thread
                 }
-                downloading = false;
-                if(!updated_kernel)
-                    Load();
+                catch (Exception ex)
+                {
+                    Debug.Log(ex.ToString());
+                    canLaunch = false;
+                    failed = true;
+                }
             }).Start();
         }
     }

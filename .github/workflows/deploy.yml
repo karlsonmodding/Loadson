@@ -4,15 +4,20 @@ on:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: loadson-release
+
 jobs:
   build:
-    runs-on: windows-latest  # For a list of available runner types, refer to
-                             # https://help.github.com/en/actions/reference/workflow-syntax-for-github-actions#jobsjob_idruns-on
+    runs-on: windows-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
       with:
-        fetch-depth: 0
+        persist-credentials: false
 
     # Install the .NET Core workload
     - name: Install .NET Core
@@ -30,19 +35,81 @@ jobs:
       run: nuget restore Loadson.sln
     - name: Run builder
       shell: cmd
-      run: Builder.exe
-    - name: Bring changes to deploy branch
       run: |
-        git add files
-        git add loadsonapi
-        git add hashmap
-        git stash save
-        git checkout deploy
-        git checkout stash -- files/ loadsonapi/ hashmap
-    - name: Upload to deploy branch
-      shell: cmd
+        dotnet build Builder -c Release -p:OutputPath=bin\Bootstrap\ || exit /b 1
+        Builder\bin\Bootstrap\Builder.exe
+    - name: Package the mod development kit
+      shell: pwsh
+      run: ./ModBuilder/PackageMDK.ps1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: LoadsonMDK
+        path: LoadsonMDK.zip
+        if-no-files-found: error
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: unsigned
+        path: |
+          files/
+          loadsonapi/
+          hashmap
+          LoadsonMDK.zip
+        if-no-files-found: error
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release-signing
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
+        sparse-checkout: signing
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: unsigned
+        path: package
+    - name: Sign the complete release, including the kernel
+      env:
+        LOADSON_SIGNING_KEY: ${{ secrets.LOADSON_SIGNING_KEY }}
+      run: bash signing/sign-ci.sh package "$GITHUB_RUN_NUMBER"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: signed
+        path: package/
+        if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: deploy
+        path: deploy
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: signed
+        path: package
+    - name: Publish signed files and legacy indexes
+      working-directory: deploy
       run: |
+        if [[ -f manifest ]]; then
+          previous=$(sed -n '3p' manifest)
+          if [[ ! $previous =~ ^[0-9]+$ || $previous -ge "$GITHUB_RUN_NUMBER" ]]; then
+            echo "Expected a newer workflow revision."
+            exit 1
+          fi
+        fi
+        cp -R ../package/{files,loadsonapi} .
+        cp ../package/{manifest,manifest.sig,release.key,release.key.sig,hashmap,LoadsonMDK.zip} .
+        printf '%s\n' 'Internal/' 'Internal/Loadson deps/' 'Internal/Common deps/' \
+          'Mods/' 'Mods/Disabled/' > filetree
+        cut -d: -f1 hashmap >> filetree
         git config user.name github-actions
         git config user.email github-actions@github.com
-        git commit -m "sync with main"
-        git push origin deploy
+        git add files loadsonapi LoadsonMDK.zip hashmap filetree manifest manifest.sig release.key release.key.sig
+        git commit -m "Release $GITHUB_RUN_NUMBER from $GITHUB_SHA"
+        git push origin HEAD:deploy

@@ -1,8 +1,7 @@
 ﻿#if !LoadsonAPI
 using LoadsonInternal;
-using System.Collections.Generic;
-
 #endif
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 

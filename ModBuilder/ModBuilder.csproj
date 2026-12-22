@@ -25,7 +25,6 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
-    <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="Microsoft.CSharp" />
@@ -34,6 +33,11 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\signing\ModRevocations.cs" Link="ModRevocations.cs" />
+    <Compile Include="..\Updater\RootSignature.cs" Link="RootSignature.cs" />
+    <Compile Include="..\Launcher\ModPackage.cs" Link="ModPackage.cs" />
+    <Compile Include="..\Launcher\ModReader.cs" Link="ModReader.cs" />
+    <Compile Include="ModSigning.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

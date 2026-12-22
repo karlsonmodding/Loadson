@@ -1,5 +1,6 @@
 ﻿#if !LoadsonAPI
 using Mono.Cecil;
+using LoadsonPackages;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,6 +15,7 @@ namespace LoadsonInternal
     {
         public static List<ModEntry> List = new List<ModEntry>();
 
+        internal string Signer;
         public string ModGUID;
         public string DisplayName;
         public string Author;
@@ -32,7 +34,7 @@ namespace LoadsonInternal
         public bool enabled = false;
         public bool isLegacy = false;
 
-        static string ExtractGUID(byte[] asm)
+        internal static string ExtractGUID(byte[] asm)
         {
             using (var ms = new MemoryStream(asm))
             using (var assembly = AssemblyDefinition.ReadAssembly(ms))
@@ -51,9 +53,8 @@ namespace LoadsonInternal
             DepsRef = Deps.ToArray();
             WorkshopId = _ModWorkshopID;
             AsmData = _AsmData;
-            Icon = new Texture2D(64, 64);
-            Icon.LoadImage(icon);
-            AssetBundle = AssetBundle.LoadFromMemory(assetbundle);
+            Icon = ModDetails.LoadIcon(icon);
+            if (assetbundle.Length > 0) AssetBundle = AssetBundle.LoadFromMemory(assetbundle);
             FilePath = filePath;
             isLegacy = true;
         }
@@ -66,9 +67,8 @@ namespace LoadsonInternal
             Description = _ModDescription;
             DepsRef = Deps.ToArray();
             AsmData = _AsmData;
-            Icon = new Texture2D(64, 64);
-            Icon.LoadImage(icon);
-            AssetBundle = AssetBundle.LoadFromMemory(assetbundle);
+            Icon = ModDetails.LoadIcon(icon);
+            if (assetbundle.Length > 0) AssetBundle = AssetBundle.LoadFromMemory(assetbundle);
             FilePath = filePath;
             isLegacy = false;
         }
@@ -76,7 +76,7 @@ namespace LoadsonInternal
         public static ModEntry GetCallingMod()
         {
             var target = new StackTrace().GetFrame(2).GetMethod().DeclaringType.Assembly.FullName;
-            return List.FirstOrDefault(x => x.assembly.FullName == target);
+            return List.FirstOrDefault(x => x.assembly?.FullName == target);
         }
     }
 }

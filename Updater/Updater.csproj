@@ -46,6 +46,9 @@
   <ItemGroup>
     <Compile Include="DiscordAPI.cs" />
     <Compile Include="Entrypoint.cs" />
+    <Compile Include="RootSignature.cs" />
+    <Compile Include="SignedRelease.cs" />
+    <Compile Include="KarlsonMPRelease.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

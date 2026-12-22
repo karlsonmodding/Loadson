@@ -1,5 +1,4 @@
 ﻿#if !LoadsonAPI
-using System.Diagnostics;
 using System.Linq;
 using UnityEngine;
 
@@ -15,7 +14,11 @@ namespace LoadsonInternal
             foreach (ModEntry mod in from x in ModEntry.List where x.instance != null select x)
                 ModLoader.SafeCall(mod.instance.OnGUI);
 
-            GUI.Label(new Rect(1, Screen.height - 17, 1000, 100), string.Format("<b>Loadson v{0}</b> Loaded {1}{2} mod{3}.", Version.ver, Hook_Managers_Start.unity_explorer ? "UE and " : "", ModLoader.LoadedMods, ModLoader.LoadedMods == 1 ? "" : "s"));
+            string explorer = Hook_Managers_Start.unity_explorer ? "UE and " : "";
+            string unsigned = ModLoader.HasUnsignedMods ? " <color=#FFFF00><b>[UNSIGNED]</b></color>" : "";
+            string noun = ModLoader.LoadedMods == 1 ? "mod" : "mods";
+            GUI.Label(new Rect(1, Screen.height - 17, 1000, 100),
+                $"<b>Loadson v{Version.ver}</b> Loaded {explorer}{ModLoader.LoadedMods}{unsigned} {noun}.");
         }
 
         public void Update()
@@ -49,7 +52,7 @@ namespace LoadsonInternal
                 ModLoader.SafeCall(mod.instance.OnDisable);
             Loadson.Preferences._save();
             Preferences.Save();
-            Process.GetCurrentProcess().Kill();
+            PlayerPrefs.Save();
         }
     }
 }

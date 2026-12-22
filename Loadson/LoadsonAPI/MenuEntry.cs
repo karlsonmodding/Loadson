@@ -29,11 +29,18 @@ namespace LoadsonAPI
                 return;
             }
             if (display == "") display = name;
+            CreateMenu(name, list, display);
+#endif
+        }
+
+#if !LoadsonAPI
+        private static void CreateMenu(string name, List<(string, Action)> list, string display)
+        {
             mod_menus[name] = new Menu(display);
             mod_menus[name].children = list.Select(entry => new MenuClickable(entry.Item1, entry.Item2)).ToList();
             AddEntry(mod_menus[name]);
-#endif
         }
+#endif
 
         /// <summary>
         /// [DEPRECATED] Use <see cref="AddEntry(MenuClickable)"/> instead. Change sub-menu entries
@@ -48,7 +55,7 @@ namespace LoadsonAPI
             if (display == "") display = name;
             if (!mod_menus.ContainsKey(name))
             {
-                AddMenuEntry(list, display);
+                CreateMenu(name, list, display);
                 return;
             }
             mod_menus[name].name = display;
@@ -70,6 +77,8 @@ namespace LoadsonAPI
                 LoadsonInternal.Console.OpenConsole();
                 return;
             }
+            mod_menus[name].RemoveSelf();
+            mod_menus.Remove(name);
 #endif
         }
 

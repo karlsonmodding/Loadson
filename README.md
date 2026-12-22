@@ -11,6 +11,39 @@
 Loadson is an external mod loader made for Karlson (itch.io version)<br>
 Check the wiki for v2 changes
 
+## v4 compatibility
+
+Loadson v4 removes CrossModAPI. Mods that reference it need to migrate and rebuild before they can run on v4.
+
+## Signing a mod
+
+Use the [MDK guide](MDK/README.md) to build locally or on GitHub with ModBuilder v8. For a signed release, keep the four public files from your issuer together in a folder such as `certs`. These are `mod-ca.key`, `mod-ca.key.sig`, `developer-1.key` and `developer-1.key.sig`. Substitute your certificate serial and the path to your own encrypted RSA private key below. The certificate must match the assembly's exact name.
+
+Run these commands from a terminal with OpenSSL on PATH. OpenSSL prompts for the passphrase. Distribute only the resulting signed KLM.
+
+```powershell
+.\ModBuilder.exe --sign MyMod.klm certs\developer-1.key "$env:USERPROFILE\keys\developer-private.pem" MyMod.signed.klm
+.\ModBuilder.exe --verify MyMod.signed.klm
+```
+
+Verification also works without OpenSSL. It reports the certified developer ID and assembly name and exits with a nonzero status on failure. The launcher and runtime verify format `-2` offline using the embedded Loadson root and the packaged CA and developer certificates. Each certificate contains its RSA public key. Renew and sign again before either certificate expires.
+
+The signature covers the developer certificate digest, mod DLL digest, dependency count, ordered dependency names, versions and DLL digests, and asset bundle digest. All digests use SHA-256. Display name, author, description and icon remain editable. The signer identifies the publisher of the packaged contents. Loadson processes signed packages first, in ordinal file path order. The first accepted signed package reserves its assembly name and the exact bytes of its bundled dependencies. Loadson skips later packages that conflict with those reservations and logs the reason. Keep game and loader DLLs out of signed packages because those names may already be in use.
+
+## Loading mods
+
+Choose **Configuration > Mods** in the launcher. Standard mode asks before installing or running unsigned mods and remembers the SHA-256 of each approved file. Changing a file requires approval again. Strict mode blocks unsigned mods and legacy shared DLLs. Permissive mode accepts unsigned packages automatically. Every mode rejects invalid signed packages.
+
+Open **Info** in the launcher or **Details** in game to inspect the main DLL. The listed API references are static indicators. They can miss runtime behavior or include unused code.
+
+When starting Loadson, enabled signed mods with an update URL can check for newer versions. You can turn off checks in the Mods settings. Loadson asks before downloading, then verifies the signature, publisher, assembly name and version before replacing the installed file. See [publishing updates](MDK/README.md#offer-automatic-updates).
+
+### Revoking a mod certificate
+
+Edit [ModRevocations.cs](signing/ModRevocations.cs) and publish a signed Loadson update. To revoke developer certificate 51 issued by CA 42, add `(42, 51),` to `Developers`. To revoke every certificate from CA 42, add `42,` to `Issuers`. Use the serial on line 2 of each certificate. Keep prior revocations and issue replacements with fresh serials.
+
+The launcher and runtime enforce the list in the installed release, including offline. Redistribute the rebuilt ModBuilder to update standalone verification. Older builds retain their previous list. Revocation applies to signed packages. Players can still run unsigned mods.
+
 # Building Solution (and running off-grid)
 - Run the `DevKit.exe` found in the root of the solution.
 - Open the `Loadson.sln` solution in Visual Studio 2022 (earlier version should also work)

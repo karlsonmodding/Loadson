@@ -1,0 +1,15 @@
+bin
+obj
+lib
+.vs
+*.klm
+*.klm.version
+*.klmi
+*.pem
+*.p8
+*.pfx
+*.der
+*.key
+!certs/mod-ca.key
+!certs/developer-*.key
+.mdk-*/

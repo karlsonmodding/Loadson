@@ -1,0 +1,76 @@
+name: Build mod
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign this build with the developer certificate
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Restore references and compile
+        shell: pwsh
+        run: |
+          .\ModBuilder.exe --init
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build LoadsonMod.sln -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $mods = @(Get-ChildItem -File -Filter *.klm)
+          if ($mods.Count -ne 1) { throw 'Expected one mod package' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-mod
+          path: '*.klm'
+          if-no-files-found: error
+
+  sign:
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-latest
+    environment: mod-signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ModBuilder.exe
+            /certs/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned-mod
+          path: unsigned
+      - name: Sign and verify
+        shell: pwsh
+        env:
+          MOD_SIGNING_KEY: ${{ secrets.MOD_SIGNING_KEY }}
+        run: |
+          if ((Get-FileHash .\ModBuilder.exe).Hash -ne '__BUILDER_SHA256__') { throw 'Unexpected ModBuilder version' }
+          $cert = @(Get-ChildItem certs -File -Filter 'developer-*.key')
+          $mod = @(Get-ChildItem unsigned -File -Filter '*.klm')
+          if ($cert.Count -ne 1 -or $mod.Count -ne 1) { throw 'Expected one certificate and one mod' }
+          $output = Join-Path (New-Item -ItemType Directory signed).FullName $mod[0].Name
+          .\ModBuilder.exe --sign $mod[0].FullName $cert[0].FullName --ci-key $output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:MOD_SIGNING_KEY = $null
+          .\ModBuilder.exe --verify $output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-mod
+          path: |
+            signed/*.klm
+            signed/*.klm.version
+          if-no-files-found: error

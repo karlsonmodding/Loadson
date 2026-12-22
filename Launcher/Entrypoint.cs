@@ -1,4 +1,4 @@
-﻿using Mono.Cecil;
+﻿using LoadsonPackages;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,8 +6,6 @@ using System.Diagnostics.SymbolStore;
 using System.IO;
 using System.Linq;
 using System.Management.Instrumentation;
-using System.Net;
-using System.Net.Security;
 using System.Reflection;
 using System.Runtime.Remoting.Messaging;
 using System.Text;
@@ -33,6 +31,9 @@ namespace Launcher
 
     class ModInfo
     {
+        public string Signer;
+        public string Hash;
+        public ModDetails Details;
         public string GUID;
         public string Name;
         public string Author;
@@ -45,21 +46,19 @@ namespace Launcher
         public bool Enabled;
         public bool isLegacy;
 
-        static string ExtractGUID(byte[] asm)
+        string Inspect(byte[] binary)
         {
-            using (var ms = new MemoryStream(asm))
-            using (var assembly = AssemblyDefinition.ReadAssembly(ms))
-            {
-                return assembly.Name.Name;
-            }
+            Details = new ModDetails(binary);
+            return Details.Id;
         }
 
-        public ModInfo(string filePath)
+        public ModInfo(string filePath, bool loadImage = true)
         {
             FilePath = filePath;
             Enabled = !Path.GetDirectoryName(filePath).EndsWith("Disabled");
-            using (BinaryReader br = new BinaryReader(File.OpenRead(FilePath)))
+            using (var br = new ModReader(FilePath))
             {
+                Hash = ModPolicy.Hash(br.BaseStream);
                 Name = br.ReadString();
                 Author = br.ReadString();
                 Description = br.ReadString();
@@ -72,27 +71,38 @@ namespace Launcher
                         ModDeps.Add(br.ReadString());
                     Deps = ModDeps.ToArray();
                     WorkshopID = br.ReadInt32();
-                    GUID = ExtractGUID(br.ReadBytes(br.ReadInt32()));
-                    Image = new Texture2D(1, 1);
-                    Image.LoadImage(br.ReadBytes(br.ReadInt32()));
-                    HasBundle = br.ReadInt32() > 0;
                 }
-                else
+                else if (x == ModPackage.Signed)
                 {
-                    isLegacy = false;
-                    x = br.ReadInt32();
-                    List<string> ExternalDeps = new List<string>();
+                    var package = ModPackage.Read(br, x, Inspect);
+                    Signer = package.Signer;
+                    GUID = package.AssemblyId;
+                    Deps = package.Dependencies.Select(dep => $"{dep.Name}({dep.Version})").ToArray();
+                    HasBundle = package.Bundle.Length > 0;
+                    if (!loadImage) return;
+                    Image = ModDetails.LoadIcon(package.Icon);
+                    return;
+                }
+                else if (x == -1)
+                {
+                    x = br.ReadSize();
+                    var external = new List<string>();
                     while (x-- > 0)
                     {
-                        ExternalDeps.Add(br.ReadString() + $"({br.ReadString()})");
-                        br.BaseStream.Seek(br.ReadInt32(), SeekOrigin.Current);
+                        string name = br.ReadString();
+                        var version = System.Version.Parse(br.ReadString());
+                        external.Add($"{name}({version})");
+                        br.BaseStream.Seek(br.ReadSize(), SeekOrigin.Current);
                     }
-                    Deps = ExternalDeps.ToArray();
-                    GUID = ExtractGUID(br.ReadBytes(br.ReadInt32()));
-                    Image = new Texture2D(1, 1);
-                    Image.LoadImage(br.ReadBytes(br.ReadInt32()));
-                    HasBundle = br.ReadInt32() > 0;
+                    Deps = external.ToArray();
                 }
+                else throw new InvalidDataException("Unknown mod format.");
+
+                GUID = Inspect(br.ReadSection());
+                byte[] icon = br.ReadSection();
+                HasBundle = br.ReadSize() > 0;
+                if (!loadImage) return;
+                Image = ModDetails.LoadIcon(icon);
             }
         }
     }
@@ -102,12 +112,13 @@ namespace Launcher
         public int Compare(ModInfo x, ModInfo y) => Path.GetFileName(x.FilePath).CompareTo(Path.GetFileName(y.FilePath));
     }
 
-    public class LauncherBehaviour : MonoBehaviour
+    public partial class LauncherBehaviour : MonoBehaviour
     {
         List<ModInfo> mods = new List<ModInfo>();
         string LOADSON_ROOT;
         Texture2D grayTx;
         bool has_kmp;
+        readonly DependencyPrompt dependencies = new DependencyPrompt();
         public void Start()
         {
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
@@ -121,34 +132,47 @@ namespace Launcher
         }
         void ReloadMods()
         {
+            showInfoMod = null;
+            foreach (var mod in mods) Destroy(mod.Image);
             mods.Clear();
-            foreach (var file in Directory.GetFiles(Path.Combine(LOADSON_ROOT, "Mods")))
-                mods.Add(new ModInfo(file));
-            foreach (var file in Directory.GetFiles(Path.Combine(LOADSON_ROOT, "Mods", "Disabled")))
-                mods.Add(new ModInfo(file));
+            string folder = Path.Combine(LOADSON_ROOT, "Mods");
+            foreach (string directory in new[] { folder, Path.Combine(folder, "Disabled") })
+            {
+                try
+                {
+                    foreach (string file in Directory.GetFiles(directory))
+                    {
+                        if (!file.EndsWith(".klm", StringComparison.OrdinalIgnoreCase)) continue;
+                        try { mods.Add(new ModInfo(file)); }
+                        catch (Exception ex) { UnityEngine.Debug.LogWarning($"Skipping {file}: {ex.Message}"); }
+                    }
+                }
+                catch (IOException ex) { UnityEngine.Debug.LogWarning(ex.Message); }
+                catch (UnauthorizedAccessException ex) { UnityEngine.Debug.LogWarning(ex.Message); }
+            }
             mods.Sort(new ModComparer());
         }
 
         bool init = false, showConfiguration = false;
-        GUIStyle backdrop;
+        GUIStyle backdrop, plainLabel;
         string backdropText;
         Vector2 modManagerScroll;
         ModInfo showInfoMod = null, deletePromptMod = null;
         int buttonGap, configurationTab = 0, oldConfigurationTab;
-        string[] configurationTabs = { "Graphics", "Input" };
+        string[] configurationTabs = { "Graphics", "Input", "Mods" };
 
         void Recalc(int width, int height)
         {
             var baseSize = backdrop.CalcSize(new GUIContent("<b>LOADSON</b>"));
             // scale baseSize to screen
-            baseSize *= Screen.height / baseSize.y;
-            if (baseSize.x > Screen.width)
-                baseSize *= Screen.width / baseSize.x;
+            baseSize *= height / baseSize.y;
+            if (baseSize.x > width)
+                baseSize *= width / baseSize.x;
             backdropText = $"<size={Mathf.FloorToInt(baseSize.y / 2)}><color=#413d3eff><b>LOADSON</b></color></size>";
-            var widthLeft = Screen.width - 300;
+            var widthLeft = width - 300;
             buttonGap = (widthLeft - 400) / 5;
-            ignore_mouse[0] = new Rect(Screen.width / 2 - 125 + 7, Screen.height / 2 - 45 + 63, 115, 20);
-            ignore_mouse[1] = new Rect(Screen.width / 2 - 125 + 129, Screen.height / 2 - 45 + 63, 115, 20);
+            ignore_mouse[0] = new Rect(width / 2 - 125 + 7, height / 2 - 45 + 63, 115, 20);
+            ignore_mouse[1] = new Rect(width / 2 - 125 + 129, height / 2 - 45 + 63, 115, 20);
         }
 
         public void OnGUI()
@@ -166,68 +190,35 @@ namespace Launcher
             if (!init)
             {
                 init = true;
+                plainLabel = new GUIStyle(GUI.skin.label) { richText = false };
                 backdrop = new GUIStyle(GUI.skin.label);
                 backdrop.alignment = TextAnchor.MiddleCenter;
                 Recalc(Screen.width, Screen.height);
                 FilePicker.init();
             }
+            if (DrawKarlsonMP() || DrawModPrompt()) return;
+            if (dependencies.Visible)
+            {
+                dependencies.Draw();
+                return;
+            }
             FilePicker._ongui();
             GUI.Label(new Rect(0, 0, Screen.width, Screen.height), backdropText, backdrop);
-            if (GUI.Button(new Rect(300 + buttonGap, Screen.height - 30, 100, 30), "<size=14>Start Loadson</size>")) Load();
+            if (GUI.Button(new Rect(300 + buttonGap, Screen.height - 30, 100, 30), "<size=14>Start Loadson</size>"))
+            {
+                StartMods();
+            }
             if (GUI.Button(new Rect(400 + 2 * buttonGap, Screen.height - 30, 100, 30), "<size=14>Start Vanilla</size>")) SceneManager.LoadScene(0);
             if (GUI.Button(new Rect(500 + 3 * buttonGap, Screen.height - 30, 100, 30), "<size=14>Configuration</size>")) showConfiguration = !showConfiguration;
             if (GUI.Button(new Rect(600 + 4 * buttonGap, Screen.height - 30, 100, 30), "<size=14>Exit Game</size>")) Application.Quit();
-            if (!has_kmp && GUI.Button(new Rect(Screen.width - 150, 0, 150, 30), "<size=14>Download KarlsonMP</size>"))
-            {
-                Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "KarlsonMP"));
-                ServicePointManager.ServerCertificateValidationCallback = new RemoteCertificateValidationCallback(delegate { return true; });
-                using (var wc = new WebClient())
-                {
-                    File.WriteAllBytes(Path.Combine(LOADSON_ROOT, "KarlsonMP", "Preloader.dll"), wc.DownloadData("https://raw.githubusercontent.com/karlsonmodding/KarlsonMP/refs/heads/deploy/files/Preloader.dll"));
-                    has_kmp = true;
-                }
-            }
-            if (has_kmp && GUI.Button(new Rect(Screen.width - 150, 0, 150, 30), "<size=14>Open KarlsonMP</size>")) LoadKMP();
+            if (GUI.Button(new Rect(Screen.width - 170, 0, 170, 30), has_kmp ? "Open KarlsonMP" : "Install KarlsonMP"))
+                BeginKarlsonMP();
 
             if (GUI.Button(new Rect(300, 0, 100, 30), "<size=14>Install Mod</size>"))
                 FilePicker.PickFile("Select mod to install", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), new List<(string, string)> { ("KLM file", "*.klm"), ("KLMI file", "*.klmi"), }, (file) =>
                 {
                     if (!File.Exists(file)) return;
-                    var fileName = Path.GetFileNameWithoutExtension(file);
-                    if (Path.GetExtension(file) == ".klm")
-                    {
-                        if (File.Exists(Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm")))
-                            File.Delete(Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm"));
-                        if (File.Exists(Path.Combine(LOADSON_ROOT, "Mods", "Disabled", fileName + ".klm")))
-                            File.Delete(Path.Combine(LOADSON_ROOT, "Mods", "Disabled", fileName + ".klm"));
-                        File.Copy(file, Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm"));
-                    }
-                    else
-                    {
-                        if (File.Exists(Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm")))
-                            File.Delete(Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm"));
-                        if (File.Exists(Path.Combine(LOADSON_ROOT, "Mods", "Disabled", fileName + ".klm")))
-                            File.Delete(Path.Combine(LOADSON_ROOT, "Mods", "Disabled", fileName + ".klm"));
-                        using (BinaryReader br = new BinaryReader(File.OpenRead(file)))
-                        {
-                            // klmi files only exist for legacy mods
-                            int _extDeps = br.ReadInt32();
-                            List<(string, byte[])> extDeps = new List<(string, byte[])>();
-                            while (_extDeps-- > 0)
-                            {
-                                var name = br.ReadString();
-                                var _len = br.ReadInt32();
-                                var data = br.ReadBytes(_len);
-                                extDeps.Add((name, data));
-                            }
-                            int _modSize = br.ReadInt32();
-                            byte[] modData = br.ReadBytes(_modSize);
-                            foreach (var dep in extDeps)
-                                File.WriteAllBytes(Path.Combine(LOADSON_ROOT, "Internal", "Common deps", dep.Item1), dep.Item2);
-                            File.WriteAllBytes(Path.Combine(LOADSON_ROOT, "Mods", fileName + ".klm"), modData);
-                        }
-                    }
-                    ReloadMods();
+                    InstallMod(file);
                 }, () => { });
             GUI.Window(0, new Rect(0, 0, 300, Screen.height), _ =>
             {
@@ -242,24 +233,32 @@ namespace Launcher
                     GUI.Box(new Rect(0, 0, 275, 70), "");
                     if (mods[i].Enabled != GUI.Toggle(new Rect(0, 0, 20, 20), mods[i].Enabled, ""))
                     {
-                        mods[i].Enabled = !mods[i].Enabled;
                         var file = Path.GetFileName(mods[i].FilePath);
                         string newFile;
-                        if (mods[i].Enabled)
+                        if (!mods[i].Enabled)
                             newFile = Path.Combine(LOADSON_ROOT, "Mods", file);
                         else
                             newFile = Path.Combine(LOADSON_ROOT, "Mods", "Disabled", file);
-                        File.Move(mods[i].FilePath, newFile);
-                        mods[i].FilePath = newFile;
+                        try
+                        {
+                            File.Move(mods[i].FilePath, newFile);
+                            mods[i].Enabled = !mods[i].Enabled;
+                            mods[i].FilePath = newFile;
+                        }
+                        catch (Exception ex) { Ask(ex.Message, "Close", null, ok => { }); }
                     }
-                    GUI.DrawTexture(new Rect(25, 5, 60, 60), mods[i].Image);
-                    if (mods[i].isLegacy)
-                        GUI.Label(new Rect(90, 0, 165, 25), "<color=yellow>[L]</color> " + mods[i].Name);
-                    else
-                        GUI.Label(new Rect(90, 0, 165, 25), mods[i].Name);
-                    GUI.Label(new Rect(90, 25, 165, 25), "by " + mods[i].Author);
+                    GUI.DrawTexture(new Rect(25, 5, 60, 60), mods[i].Image, ScaleMode.ScaleToFit);
+                    string displayName = (mods[i].isLegacy ? "[L] " : "") + mods[i].Name;
+                    GUI.Label(new Rect(90, 0, 165, 25), displayName, plainLabel);
+                    string trust = mods[i].Signer != null ? "Signed by " + mods[i].Signer :
+                        ModPolicy.Mode == TrustMode.Strict ? "Unsigned (blocked)" :
+                        ModPolicy.Approved(mods[i].Hash) ? "Unsigned (approved)" : "Unsigned";
+                    GUI.Label(new Rect(90, 25, 165, 25), trust);
                     if (GUI.Button(new Rect(90, 50, 50, 20), "Info"))
+                    {
                         showInfoMod = mods[i];
+                        showInfoMod.Details.Reset();
+                    }
                     if (GUI.Button(new Rect(145, 50, 50, 20), "Delete"))
                         deletePromptMod = mods[i];
                     GUI.EndGroup();
@@ -268,21 +267,9 @@ namespace Launcher
             }, "Mod Manager");
 
             if (showInfoMod != null)
-                GUI.ModalWindow(1, new Rect(Screen.width / 2 - 200, Screen.height / 2 - 225, 400, 450), _ =>
-                {
-                    if (GUI.Button(new Rect(350, 0, 50, 20), "Close"))
-                        showInfoMod = null;
-                    GUI.DrawTexture(new Rect(5, 25, 100, 100), showInfoMod.Image);
-                    GUI.Label(new Rect(110, 25, 280, 100),
-                        $"[File] {Path.GetFileName(showInfoMod.FilePath)}\n" +
-                        $"[GUID] {showInfoMod.GUID}\n" +
-                        $"[Name] {showInfoMod.Name}\n" +
-                        $"[Author] {showInfoMod.Author}\n" +
-                        $"[Deps] ({showInfoMod.Deps.Length}) {string.Join(", ", showInfoMod.Deps)} {(showInfoMod.isLegacy ? " <color=yellow>This mod uses a legacy format</color>." : "")}\n" +
-                        (showInfoMod.HasBundle ? "This mod has an AssetBundle" : "This mod does not have an AssetBundle"));
-                    GUI.Box(new Rect(5, 130, 390, 315), "");
-                    GUI.Label(new Rect(10, 135, 380, 305), showInfoMod.Description);
-                }, "Mod Details");
+                showInfoMod.Details.Draw(1, showInfoMod.FilePath, showInfoMod.Signer,
+                    showInfoMod.Name, showInfoMod.Author, showInfoMod.Description, showInfoMod.Deps, showInfoMod.Image,
+                    showInfoMod.isLegacy, showInfoMod.HasBundle, () => showInfoMod = null);
 
             if (deletePromptMod != null)
                 GUI.ModalWindow(2, new Rect(Screen.width / 2 - 200, Screen.height / 2 - 43, 400, 87), _ =>
@@ -386,6 +373,8 @@ namespace Launcher
                             Recalc(Screen.width, Screen.height);
                         }
                     }
+                    else if (configurationTab == 2)
+                        DrawPolicy();
                     else
                     { // Input tab
                         GUI.Label(new Rect(50, 40, 100, 25), "Control");
@@ -415,6 +404,12 @@ namespace Launcher
         static readonly KeyCode[] allKeys = (KeyCode[])Enum.GetValues(typeof(KeyCode));
         public void Update()
         {
+            if (PollKarlsonMP() || PollMods()) return;
+            if (dependencies.ReadyToLaunch())
+            {
+                StartUpdates();
+                return;
+            }
             if (setBind == null)
                 return;
             if (!Input.anyKeyDown)
@@ -459,25 +454,6 @@ namespace Launcher
             var asm = Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Loadson.dll"));
             asm.GetType("LoadsonInternal.Loader").GetMethod("Start").Invoke(null, new object[] { Entrypoint.HasDiscordAPI });
             Destroy(gameObject);
-        }
-
-        static bool kmp_loaded = false;
-        void LoadKMP()
-        {
-            if (kmp_loaded) return;
-            kmp_loaded = true;
-            // add kmp assembly resolver
-            AppDomain.CurrentDomain.AssemblyResolve += KarlsonMP_AssemblyResolve;
-            var asm = AppDomain.CurrentDomain.Load(File.ReadAllBytes(Path.Combine(LOADSON_ROOT, "KarlsonMP", "Preloader.dll")));
-            asm.GetType("Preloader.Entrypoint").GetMethod("Start").Invoke(null, Array.Empty<object>());
-            SceneManager.LoadScene(0);
-        }
-
-        private Assembly KarlsonMP_AssemblyResolve(object sender, ResolveEventArgs args)
-        {
-            var resolved = Path.Combine(LOADSON_ROOT, "KarlsonMP", new AssemblyName(args.Name).Name + ".dll");
-            if (File.Exists(resolved)) return Assembly.LoadFrom(resolved);
-            return null;
         }
     }
 }

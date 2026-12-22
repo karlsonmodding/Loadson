@@ -5,3 +5,6 @@ lib
 build
 **/packages/*
 !**/packages/repositories.config
+*-private.pem
+*.p8
+/LoadsonMDK.zip

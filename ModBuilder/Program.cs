@@ -4,96 +4,115 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
-using System.Windows.Forms;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace ModBuilder
 {
     class Program
     {
         public const string API_ENDPOINT = "https://raw.githubusercontent.com/karlsonmodding/Loadson/deploy";
-        public const string VERSION = "v6";
+        public const string VERSION = "v8";
 
-        [STAThread]
-        static void Main(string[] args)
+        static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
+        static readonly string Project = Path.Combine(Root, "LoadsonMod.csproj");
+
+        static int Main(string[] args)
         {
-            DateTime start = DateTime.Now;
-            Console.Title = "Loadson ModBuilder";
-            Console.WriteLine("Loadson");
-            Console.WriteLine("  made by devilExE");
-            Console.WriteLine("  licensed under MIT License\n");
-            Console.WriteLine("Loadson ModBuilder " + VERSION);
-            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LoadsonMod.sln")))
+            try
             {
-                Console.WriteLine("Couldn't find LoadsonMod.sln");
-                Console.WriteLine("Make sure you only run this in your mod source folder directory");
-                Console.ReadKey();
-                return;
+                if (args.Length > 0 && (args[0] == "--sign" || args[0] == "--verify"))
+                    ModSigning.Run(args);
+                else if (args.Length == 0 || args[0] == "--init")
+                    Initialize(args);
+                else if (args.Length == 1 && !args[0].StartsWith("--"))
+                    Package(args[0]);
+                else
+                    throw new ArgumentException("Usage: ModBuilder --init [AssemblyName] | AssemblyName | --sign | --verify");
+                return 0;
             }
-            if (!Directory.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib")))
+            catch (Exception ex)
             {
-                if (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "run ModBuilder.exe to initialize project")))
-                    File.Delete(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "run ModBuilder.exe to initialize project"));
-                Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib"));
-                string gameRoot = "";
-                using (OpenFileDialog ofd = new OpenFileDialog())
+                Console.Error.WriteLine("ModBuilder: " + ex.Message);
+                return 1;
+            }
+        }
+
+        static void Git(string arguments, string directory)
+        {
+            var info = new ProcessStartInfo("git", arguments) { WorkingDirectory = directory, UseShellExecute = false };
+            info.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
+            using (var process = Process.Start(info))
+            {
+                process.WaitForExit();
+                if (process.ExitCode != 0) throw new IOException("Git failed while restoring KarlsonFiles.");
+            }
+        }
+
+        static void Initialize(string[] args)
+        {
+            if (!File.Exists(Path.Combine(Root, "LoadsonMod.sln")))
+                throw new FileNotFoundException("Place ModBuilder.exe beside LoadsonMod.sln.");
+            if (args.Length > 2) throw new ArgumentException("Usage: ModBuilder --init [AssemblyName]");
+            string name = args.Length == 2 ? args[1] : null;
+            if (!File.Exists(Project))
+            {
+                if (args.Length == 0)
                 {
-                    Console.WriteLine("Select Karlson.exe file from your game to get the game's root directory for assembly files");
-                    ofd.Title = "Select your Karlson instalation";
-                    ofd.Filter = "Karlson executable file|Karlson.exe";
-                    ofd.InitialDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                    DialogResult dr = ofd.ShowDialog();
-                    if (dr == DialogResult.OK)
-                        gameRoot = Path.GetDirectoryName(ofd.FileName);
-                    else
-                        return;
+                    Console.Write("Mod assembly name: ");
+                    name = Console.ReadLine()?.Replace(" ", "_");
                 }
-                Console.WriteLine("Game root: " + gameRoot);
-                Console.WriteLine("Copying game files..");
-                foreach (string f in Directory.GetFiles(Path.Combine(gameRoot, "Karlson_Data", "Managed")))
+                if (!Regex.IsMatch(name ?? "", @"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z"))
+                    throw new ArgumentException("Run ModBuilder --init MyMod with a valid assembly name.");
+            }
+
+            string library = Path.Combine(Root, "lib");
+            string staging = Path.Combine(Root, ".mdk-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Console.WriteLine("Restoring KarlsonFiles...");
+                Git($"clone --quiet --no-checkout https://github.com/karlsonmodding/KarlsonFiles.git \"{staging}\"", Root);
+                Git("checkout --quiet --detach a302ded2b1467fa50c861b4d6a9a5c6119f3c3f6", staging);
+                using (var client = new HttpClient())
                 {
-                    if (!f.EndsWith(".dll")) continue;
-                    if (Path.GetFileName(f) == "Assembly-CSharp.dll" || Path.GetFileName(f) == "Unity.TextMeshPro.dll" || Path.GetFileName(f).StartsWith("UnityEngine"))
+                    foreach (string file in new[] { "LoadsonAPI.dll", "LoadsonAPI.xml", "Loadson.Net.dll", "Loadson.Net.xml" })
                     {
-                        File.Copy(f, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib", Path.GetFileName(f)));
-                        Console.WriteLine("Copied " + Path.GetFileName(f));
+                        string bundled = Path.Combine(Root, "api", file);
+                        string target = Path.Combine(staging, file);
+                        if (File.Exists(bundled)) File.Copy(bundled, target);
+                        else File.WriteAllBytes(target, client.GetByteArrayAsync(API_ENDPOINT + "/loadsonapi/" + file).GetAwaiter().GetResult());
                     }
                 }
-                Console.WriteLine("Downloading LoadsonAPI.dll");
-                HttpClient hc = new HttpClient();
-                File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib", "LoadsonAPI.dll"), hc.GetByteArrayAsync(API_ENDPOINT + "/loadsonapi/LoadsonAPI.dll").GetAwaiter().GetResult());
-                File.WriteAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib", "LoadsonAPI.xml"), hc.GetByteArrayAsync(API_ENDPOINT + "/loadsonapi/LoadsonAPI.xml").GetAwaiter().GetResult());
-                Console.WriteLine("ModBuilder installed succesfully the lib folder.");
-                if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LoadsonMod.csproj")))
+                Directory.CreateDirectory(library);
+                foreach (string file in Directory.GetFiles(staging))
                 {
-                    Console.WriteLine("Enter the name of the mod here (GUID, has to be unique among other mods). To set the Display Name edit the 'metadata.txt' file.");
-                    Console.Write("Mod name: ");
-                    string name = Console.ReadLine().Replace(" ", "_");
-                    File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LoadsonMod.csproj"), new StreamReader(Assembly.GetEntryAssembly().GetManifestResourceStream("ModBuilder.modproj")).ReadToEnd().Replace("%name%", name));
-                    Console.WriteLine("Mod initialized. Press any key to exit..");
+                    if (file.EndsWith(".dll") || file.EndsWith(".xml"))
+                        File.Copy(file, Path.Combine(library, Path.GetFileName(file)), true);
                 }
-                else
+            }
+            finally
+            {
+                if (Directory.Exists(staging))
                 {
-                    Console.WriteLine("Press any key to exit..");
+                    // Git marks pack files read-only on Windows.
+                    foreach (string file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    Directory.Delete(staging, true);
                 }
+            }
+            if (!File.Exists(Project))
+            {
+                using (var template = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("ModBuilder.modproj")))
+                    File.WriteAllText(Project, template.ReadToEnd().Replace("%name%", name));
+            }
+            File.Delete(Path.Combine(Root, "run ModBuilder.exe to initialize project"));
+            Console.WriteLine("Ready to build LoadsonMod.sln.");
+        }
 
-                Console.ReadKey();
-                return;
-            }
-            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "metadata.txt")))
-            {
-                Console.WriteLine("Couldn't find metadata.txt file.");
-                Console.WriteLine("Either copy it from the MDK zip or start with a fresh MDK copy.");
-                Console.ReadKey();
-                return;
-            }
-            if (!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.png")))
-            {
-                Console.WriteLine("Couldn't find icon.png file.");
-                Console.WriteLine("Either copy it from the MDK zip or start with a fresh MDK copy.");
-                Console.ReadKey();
-                return;
-            }
-            string mod_guid = args.Length == 1 ? args[0] : Path.GetFileNameWithoutExtension(Directory.GetFiles(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "Release")).FirstOrDefault());
+        static void Package(string mod_guid)
+        {
+            DateTime start = DateTime.Now;
+            Console.WriteLine("Loadson ModBuilder " + VERSION);
             Console.WriteLine("Detected mod GUID: " + mod_guid);
             Console.WriteLine("Loading mod binary..");
             byte[] mod_asm = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "Release", mod_guid + ".dll"));
@@ -134,9 +153,12 @@ namespace ModBuilder
             List<string> extDeps = new List<string>();
             foreach (var file in Directory.GetFiles(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "Release")))
             {
-                if (!file.EndsWith(".dll"))
-                    continue;
-                if (Path.GetFileNameWithoutExtension(file) == mod_guid)
+                string dll = Path.GetFileName(file);
+                if (!dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                    dll.Equals(mod_guid + ".dll", StringComparison.OrdinalIgnoreCase) ||
+                    dll == "Assembly-CSharp.dll" || dll == "LoadsonAPI.dll" || dll == "Loadson.dll" ||
+                    dll == "Loadson.Net.dll" || dll == "0Harmony.dll" || dll == "Unity.TextMeshPro.dll" ||
+                    dll.StartsWith("UnityEngine") || dll.StartsWith("BepInEx.") || dll.StartsWith("AsmResolver"))
                     continue;
                 extDeps.Add(file);
             }
@@ -153,7 +175,7 @@ namespace ModBuilder
                 {
                     Console.WriteLine("Adding " + Path.GetFileName(dep));
                     var bytes = File.ReadAllBytes(dep);
-                    var asm_name = Assembly.Load(bytes).GetName();
+                    var asm_name = AssemblyName.GetAssemblyName(dep);
                     bw.Write(asm_name.Name);
                     bw.Write(asm_name.Version.ToString());
                     bw.Write(bytes.Length);
