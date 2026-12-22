@@ -251,7 +251,6 @@
     <Compile Include="LoadsonInternal\DiscordRPC.cs" />
     <Compile Include="LoadsonInternal\ForcedCultureInfo.cs" />
     <Compile Include="LoadsonInternal\HarmonyHooks.cs" />
-    <Compile Include="LoadsonInternal\UnsecureHTTP.cs" />
     <Compile Include="LoadsonInternal\InputHandler.cs" />
     <Compile Include="LoadsonInternal\LinuxCursorX11Fix.cs" />
     <Compile Include="LoadsonInternal\Loader.cs" />

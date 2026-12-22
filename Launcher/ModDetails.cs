@@ -41,7 +41,7 @@ namespace LoadsonPackages
                 {
                     string type = reference.DeclaringType?.FullName ?? "";
                     if (type.StartsWith("System.IO.")) access.Add("File or stream I/O");
-                    if (type.StartsWith("System.Net.") || type == "LoadsonAPI.HttpClient" ||
+                    if (type.StartsWith("System.Net.") ||
                         type.StartsWith("UnityEngine.Networking.")) access.Add("Networking");
                     if (type == "System.Diagnostics.Process") access.Add("Process management");
                     if (type.StartsWith("HarmonyLib.")) access.Add("Harmony patching");

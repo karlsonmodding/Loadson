@@ -45,7 +45,7 @@ sign() (
         cd "$dir/files"
         printf 'loadson-manifest-v1\n%s\n%s\n' "${fields[1]}" "$revision"
         sha256sum -- 'Internal/Launcher.dll' 'Internal/Loadson.dll' \
-            'Internal/Loadson deps/0Harmony.dll' 'Internal/Loadson deps/Loadson.Net.dll' '_Loadson.dll'
+            'Internal/Loadson deps/0Harmony.dll' '_Loadson.dll'
     ) > "$dir/manifest"
     printf '%s' "$key" | base64 --decode | openssl dgst -sha256 -keyform DER \
         -sign /dev/stdin -out "$dir/manifest.sig" "$dir/manifest"

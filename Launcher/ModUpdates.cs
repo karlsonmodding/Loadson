@@ -140,8 +140,7 @@ namespace Launcher
         {
             if (waiting.Count == 0)
             {
-                if (Application.platform == RuntimePlatform.LinuxPlayer) dependencies.Start();
-                else StartUpdates();
+                StartUpdates();
                 return;
             }
             var mod = waiting.Dequeue();
@@ -156,7 +155,7 @@ namespace Launcher
 
         void StartUpdates()
         {
-            if (!dependencies.Offline && PlayerPrefs.GetInt(CheckUpdates, 1) == 1)
+            if (PlayerPrefs.GetInt(CheckUpdates, 1) == 1)
                 foreach (var mod in mods.Where(m => m.Enabled && m.Signer != null && m.Details.UpdateUrl != null))
                     waiting.Enqueue(mod);
             NextUpdate();
@@ -177,18 +176,7 @@ namespace Launcher
             int timeout = offered == null ? 10000 : 120000;
             cancellation = new CancellationTokenSource(timeout);
             var token = cancellation.Token;
-            transfer = Task.Run(() =>
-            {
-                using (var client = new LoadsonAPI.HttpClient { Timeout = timeout })
-                {
-                    var response = client.Send("GET", url, progress: bytes =>
-                    {
-                        if (bytes > limit) throw new InvalidDataException("Update response too large.");
-                    }, cancellationToken: token);
-                    if (response.StatusCode != 200) throw new IOException("HTTP " + response.StatusCode);
-                    return response.Data;
-                }
-            }, token);
+            transfer = Task.Run(() => LoadsonInternal.Https.Download(url, limit, token, timeout), token);
         }
 
         bool PollMods()

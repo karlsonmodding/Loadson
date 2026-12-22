@@ -45,6 +45,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DiscordAPI.cs" />
+    <Compile Include="Https.cs" />
     <Compile Include="Entrypoint.cs" />
     <Compile Include="RootSignature.cs" />
     <Compile Include="SignedRelease.cs" />

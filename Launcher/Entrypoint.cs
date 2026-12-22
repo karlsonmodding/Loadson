@@ -118,7 +118,6 @@ namespace Launcher
         string LOADSON_ROOT;
         Texture2D grayTx;
         bool has_kmp;
-        readonly DependencyPrompt dependencies = new DependencyPrompt();
         public void Start()
         {
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
@@ -197,11 +196,6 @@ namespace Launcher
                 FilePicker.init();
             }
             if (DrawKarlsonMP() || DrawModPrompt()) return;
-            if (dependencies.Visible)
-            {
-                dependencies.Draw();
-                return;
-            }
             FilePicker._ongui();
             GUI.Label(new Rect(0, 0, Screen.width, Screen.height), backdropText, backdrop);
             if (GUI.Button(new Rect(300 + buttonGap, Screen.height - 30, 100, 30), "<size=14>Start Loadson</size>"))
@@ -373,9 +367,7 @@ namespace Launcher
                             Recalc(Screen.width, Screen.height);
                         }
                     }
-                    else if (configurationTab == 2)
-                        DrawPolicy();
-                    else
+                    else if (configurationTab == 1)
                     { // Input tab
                         GUI.Label(new Rect(50, 40, 100, 25), "Control");
                         GUI.Label(new Rect(180, 40, 100, 25), "Primary");
@@ -391,6 +383,10 @@ namespace Launcher
                         RenderControl(9, "Pickup", KeyBinds.Pickup);
                         RenderControl(10, "Drop", KeyBinds.Drop);
                     }
+                    else
+                    {
+                        DrawPolicy();
+                    }
                 }, "Karlson Configuration");
         }
         void RenderControl(int offset, string name, KeyCode[] binds)
@@ -405,11 +401,6 @@ namespace Launcher
         public void Update()
         {
             if (PollKarlsonMP() || PollMods()) return;
-            if (dependencies.ReadyToLaunch())
-            {
-                StartUpdates();
-                return;
-            }
             if (setBind == null)
                 return;
             if (!Input.anyKeyDown)

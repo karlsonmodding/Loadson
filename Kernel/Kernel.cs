@@ -36,6 +36,7 @@ namespace Doorstop
             if (Environment.GetCommandLineArgs().Contains("-vanilla")) return;
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
             Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal"));
+            // TLS provider selection is cached. Wait until Unity startup before any HTTPS or TLS probes.
             updater = LoadEmbedded("Updater.dll");
             ggmpatcher = LoadEmbedded("GGMPatcher.dll");
             foreach (var dep in deps)

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,19 +25,9 @@ namespace Launcher
 
         Func<string, byte[]> InstallKarlsonMP(CancellationToken token)
         {
-            using (var client = new LoadsonAPI.HttpClient())
-            {
-                return Updater.KarlsonMPRelease.Install((path, limit) =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    var response = client.Send("GET", KmpUrl + path, progress: size =>
-                    {
-                        if (size > limit) throw new InvalidDataException("Oversized download: " + path);
-                    }, cancellationToken: token);
-                    if (response.StatusCode != 200) throw new IOException($"HTTP {response.StatusCode} for {path}");
-                    return response.Data;
-                }, (done, total) => kmpStatus = $"Verifying KarlsonMP files ({done}/{total})");
-            }
+            return Updater.KarlsonMPRelease.Install(
+                (path, limit) => LoadsonInternal.Https.Download(KmpUrl + path, limit, token),
+                (done, total) => kmpStatus = $"Verifying KarlsonMP files ({done}/{total})");
         }
 
         bool DrawKarlsonMP()

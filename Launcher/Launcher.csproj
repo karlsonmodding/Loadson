@@ -63,15 +63,9 @@
       <Name>Updater</Name>
       <Private>false</Private>
     </ProjectReference>
-    <ProjectReference Include="..\Loadson.Net\Loadson.Net.csproj">
-      <Project>{D89B0918-ACB6-493A-B82A-50B8506F5E0F}</Project>
-      <Name>Loadson.Net</Name>
-      <Private>false</Private>
-    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="DependencyPrompt.cs" />
-    <Compile Include="LinuxDependencies.cs" />
+    <Compile Include="..\Updater\Https.cs" Link="Https.cs" />
     <Compile Include="..\signing\ModRevocations.cs" Link="ModRevocations.cs" />
     <Compile Include="..\Updater\RootSignature.cs" Link="RootSignature.cs" />
     <Compile Include="ModPackage.cs" />

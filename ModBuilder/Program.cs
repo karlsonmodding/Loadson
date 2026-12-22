@@ -75,7 +75,7 @@ namespace ModBuilder
                 Git("checkout --quiet --detach a302ded2b1467fa50c861b4d6a9a5c6119f3c3f6", staging);
                 using (var client = new HttpClient())
                 {
-                    foreach (string file in new[] { "LoadsonAPI.dll", "LoadsonAPI.xml", "Loadson.Net.dll", "Loadson.Net.xml" })
+                    foreach (string file in new[] { "LoadsonAPI.dll", "LoadsonAPI.xml" })
                     {
                         string bundled = Path.Combine(Root, "api", file);
                         string target = Path.Combine(staging, file);
@@ -157,7 +157,7 @@ namespace ModBuilder
                 if (!dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
                     dll.Equals(mod_guid + ".dll", StringComparison.OrdinalIgnoreCase) ||
                     dll == "Assembly-CSharp.dll" || dll == "LoadsonAPI.dll" || dll == "Loadson.dll" ||
-                    dll == "Loadson.Net.dll" || dll == "0Harmony.dll" || dll == "Unity.TextMeshPro.dll" ||
+                    dll == "0Harmony.dll" || dll == "Unity.TextMeshPro.dll" ||
                     dll.StartsWith("UnityEngine") || dll.StartsWith("BepInEx.") || dll.StartsWith("AsmResolver"))
                     continue;
                 extDeps.Add(file);

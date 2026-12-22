@@ -12,7 +12,6 @@ foreach ($name in '.gitattributes', '.gitignore', 'LoadsonMod.sln', 'metadata.tx
 $files['ModBuilder.exe'] = $builder
 foreach ($extension in 'dll','xml') {
     $files["api/LoadsonAPI.$extension"] = Join-Path $root "Loadson/bin/LoadsonAPI/Loadson.$extension"
-    $files["api/Loadson.Net.$extension"] = Join-Path $root "Loadson.Net/bin/LoadsonAPI/Loadson.Net.$extension"
 }
 $template = Get-Content -Raw (Join-Path $root 'MDK/.github/workflows/build.yml')
 $workflow = Join-Path $PSScriptRoot 'obj/build.yml'

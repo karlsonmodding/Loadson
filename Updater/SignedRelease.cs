@@ -16,7 +16,6 @@ namespace Updater
             "Internal/Launcher.dll",
             "Internal/Loadson.dll",
             "Internal/Loadson deps/0Harmony.dll",
-            "Internal/Loadson deps/Loadson.Net.dll",
             Kernel
         };
 

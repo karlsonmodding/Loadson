@@ -63,7 +63,6 @@ namespace LoadsonInternal
             UnityEngine.Object.DontDestroyOnLoad(go);
 
             Harmony = new Harmony("loadson");
-            UnsecureHTTP.RunPatches(Harmony);
             try
             {
                 Harmony.PatchAll();

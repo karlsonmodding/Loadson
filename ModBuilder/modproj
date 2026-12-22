@@ -19,7 +19,7 @@
       <HintPath>lib\LoadsonAPI.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="lib\Loadson.Net.dll;lib\Unity*.dll">
+    <Reference Include="lib\Unity*.dll">
       <Private>false</Private>
     </Reference>
     <Reference Include="System.Net.Http" />

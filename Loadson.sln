@@ -28,8 +28,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Builder", "Builder\Builder.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GGMPatcher", "GGMPatcher\GGMPatcher.csproj", "{5ED06E97-9FCC-4A58-AC55-DE7A65AA95B6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Loadson.Net", "Loadson.Net\Loadson.Net.csproj", "{D89B0918-ACB6-493A-B82A-50B8506F5E0F}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		LoadsonAPI|Any CPU = LoadsonAPI|Any CPU
@@ -38,14 +36,6 @@ Global
 		Release|x64 = Release|x64
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.LoadsonAPI|Any CPU.ActiveCfg = LoadsonAPI|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.LoadsonAPI|Any CPU.Build.0 = LoadsonAPI|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.LoadsonAPI|x64.ActiveCfg = LoadsonAPI|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.LoadsonAPI|x64.Build.0 = LoadsonAPI|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.Release|Any CPU.Build.0 = Release|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.Release|x64.ActiveCfg = Release|Any CPU
-		{D89B0918-ACB6-493A-B82A-50B8506F5E0F}.Release|x64.Build.0 = Release|Any CPU
 		{094DACCD-DB1C-43CD-AB1F-B838E2B1EB14}.LoadsonAPI|Any CPU.ActiveCfg = LoadsonAPI|Any CPU
 		{094DACCD-DB1C-43CD-AB1F-B838E2B1EB14}.LoadsonAPI|Any CPU.Build.0 = LoadsonAPI|Any CPU
 		{094DACCD-DB1C-43CD-AB1F-B838E2B1EB14}.LoadsonAPI|x64.ActiveCfg = LoadsonAPI|Any CPU

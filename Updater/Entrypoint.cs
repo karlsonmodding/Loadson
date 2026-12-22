@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Reflection;
 using System.Threading;
 using UnityEngine;
@@ -130,28 +129,7 @@ namespace Updater
 
         internal static byte[] Download(string path, int limit, CancellationToken cancellation = default)
         {
-            var request = (HttpWebRequest)WebRequest.Create(API_ENDPOINT + path);
-            // Unity 2019 cannot reliably validate the host chain. Only this request
-            // uses the exception. SignedRelease or the SDK digest authenticates the bytes.
-            request.ServerCertificateValidationCallback = (sender, cert, chain, errors) => true;
-            request.AllowAutoRedirect = false;
-            request.Timeout = 30000;
-            request.ReadWriteTimeout = 30000;
-            using (cancellation.Register(request.Abort))
-            using (var response = (HttpWebResponse)request.GetResponse())
-            using (var input = response.GetResponseStream())
-            using (var output = new MemoryStream())
-            {
-                if (response.StatusCode != HttpStatusCode.OK) throw new WebException("Unexpected HTTP status: " + response.StatusCode);
-                var buffer = new byte[16384];
-                int count;
-                while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
-                {
-                    if (output.Length + count > limit) throw new InvalidDataException("Oversized download: " + path);
-                    output.Write(buffer, 0, count);
-                }
-                return output.ToArray();
-            }
+            return LoadsonInternal.Https.Download(API_ENDPOINT + path, limit, cancellation);
         }
 
         public void Update()
