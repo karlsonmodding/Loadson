@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Announcements sequence="1">
   <Announcement id="news-1" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-2" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-3" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-4" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-5" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-6" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-7" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-8" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-9" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-10" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-11" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-12" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-13" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-14" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-15" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-16" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-17" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-18" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+  <Announcement id="news-19" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
 </Announcements>
