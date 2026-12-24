@@ -1,4 +1,4 @@
-# Building and signing a Loadson mod
+# Building and signing Loadson mods
 
 ## Build locally
 
@@ -9,11 +9,25 @@ Extract **LoadsonMDK.zip** on Windows. Install Git for Windows, the .NET SDK and
 dotnet build LoadsonMod.sln -c Release
 ```
 
-Setup clones KarlsonFiles and installs the bundled API references. Edit `Mod.cs`, `metadata.txt` and `icon.png`, then repeat the build command. Copy `MyMod.klm` to `%APPDATA%\Loadson\Mods`. Closed-source projects can build and sign entirely on your PC.
+The MDK supports Release builds only. Setup clones KarlsonFiles once for the solution and installs the bundled API references. Edit `MyMod/Mod.cs`, `MyMod/metadata.txt` and `MyMod/icon.png`. Place an optional `assetbundle` beside them. Build again and copy `MyMod.klm` from the solution root to `%APPDATA%\Loadson\Mods`. Closed-source projects can build and sign entirely on your PC.
+
+## Multiple mods in one solution
+
+Run these commands from the same folder to add more mods and build them together.
+
+```powershell
+.\ModBuilder.exe --add TimerFix
+.\ModBuilder.exe --add NoCameraShake
+dotnet build LoadsonMod.sln -c Release
+```
+
+Each project gets its own source, assembly version, metadata, icon, bundle and DLL dependencies. The solution shares `lib/` and `ModBuilder.exe`. To build just one mod, run `dotnet build TimerFix/TimerFix.csproj -c Release`. Customize `template/` to reuse your author name, icon or boilerplate in future projects.
+
+For speedrun categories, distribute each mod separately so runners can choose their combination. Unsigned builds are eligible for review. The build prints each package's SHA-256. Submit the exact files you intend to distribute for approval. Rebuilding or signing can change their hashes.
 
 ## Build on GitHub
 
-Commit the initialized folder, including `LoadsonMod.csproj`, `ModBuilder.exe`, `api/`, and the hidden `.github` folder. Push to `main` or open a pull request. Under **Actions → Build mod**, download **unsigned-mod**. Run `.\ModBuilder.exe --init` after cloning an existing project locally.
+Commit the solution, project folders, `ModBuilder.exe`, `api/`, `template/` and the hidden `.github` folder. Push to `main` or open a pull request. Under **Actions → Build mod**, download **unsigned-mod** for all KLMs and `SHA256SUMS`. Run `.\ModBuilder.exe --init` after cloning an existing solution locally to restore references.
 
 ## Request a developer certificate
 
@@ -33,7 +47,7 @@ In Git Bash, create a fresh key outside the repo. Use a unique passphrase and ba
 
 Send the Loadson maintainer **developer-public.pem**, your developer ID and the exact assembly name (`MyMod`). Confirm the printed fingerprint through a trusted channel. Keep the private PEM and passphrase to yourself.
 
-Save the returned `mod-ca.key`, `mod-ca.key.sig`, `developer-1.key` and `developer-1.key.sig` in `certs/`. Substitute your actual serial for `1`. These four public files can be committed. Keep one developer certificate in this folder.
+Save the returned `mod-ca.key`, `mod-ca.key.sig`, `developer-1.key` and `developer-1.key.sig` in `certs/`. Substitute your actual serial for `1`. These public files can be committed. Keep one current developer certificate per assembly. The included CI workflow uses one signing key, so request a separate certificate for each assembly using that public key.
 
 ## Sign locally
 
@@ -48,7 +62,7 @@ Check the reported assembly and signer. Distribute only the signed KLM. Renew be
 
 ## Offer automatic updates
 
-Add this assembly attribute in `Properties/AssemblyInfo.cs` with a stable direct HTTPS link to your signed package. Use a URL without redirects, a query string or a fragment.
+Add this assembly attribute in your mod's `Properties/AssemblyInfo.cs` with a stable direct HTTPS link to your signed package. Use a URL without redirects, a query string or a fragment.
 
 ```csharp
 [assembly: System.Reflection.AssemblyMetadata("Loadson.UpdateUrl", "https://example.org/mods/MyMod.klm")]
@@ -73,4 +87,4 @@ With GitHub CLI authenticated, replace `OWNER/REPO` and run in Git Bash. This up
 )
 ```
 
-Choose **Actions → Build mod → Run workflow**, select `main` and enable signing. Review the commit before approving. Download **signed-mod**. The signing job checks the bundled ModBuilder hash and verifies the result. Update the workflow and ModBuilder together when upgrading the MDK.
+Choose **Actions → Build mod → Run workflow**, select `main` and enable signing. Enter one assembly name or leave it blank to sign every mod. Review the commit before approving. Download **signed-mod** for the selected KLMs, version files and their package hashes. The signing job checks the bundled ModBuilder hash and verifies each result. Update the workflow and ModBuilder together when upgrading the MDK.

@@ -12,8 +12,11 @@ namespace Updater
     {
         public static void UpdaterPatched() { } // flag for Launcher to prompt game restart after v3 -> v4 update
 
-        public static void Start()
+        internal static string KernelPath { get; private set; }
+
+        public static void Start(string kernelPath)
         {
+            KernelPath = kernelPath;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += SceneManager_sceneLoaded;
         }
 
@@ -49,11 +52,11 @@ namespace Updater
         Texture2D[] splash;
         Vector2[] splash_size;
         GUIStyle centerText;
-        volatile bool checking = true, failed, downloading, load;
-        volatile int downloadProgress;
-        bool canLaunch;
-        SignedRelease release;
-        readonly List<string> update = new List<string>();
+        UpdateOperation pending, offer;
+        bool canLaunch, loaded, restartRequired, launcherFailed;
+        string error, warning;
+        Vector2 errorScroll;
+        float time;
         string LOADSON_ROOT;
 
         static void LoadFromResources(Texture2D tex, string path)
@@ -94,38 +97,59 @@ namespace Updater
             {
                 DiscordAPI.needToDownload = false;
                 time = 2; // skip splash screen
-                checking = false;
                 return;
             }
-
-            new Thread(() =>
-            {
-                try
-                {
-                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal", "Loadson deps"));
-                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal", "Common deps"));
-                    Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Mods", "Disabled"));
-                    canLaunch = SignedRelease.Targets.All(file => File.Exists(Destination(file)));
-                    release = new SignedRelease(Download("/release.key", 2048), Download("/release.key.sig", 384),
-                        Download("/manifest", 4096), Download("/manifest.sig", 384));
-                    release.Remember(StatePath);
-                    foreach (string file in SignedRelease.Targets)
-                        if (!release.Matches(file, Destination(file))) update.Add(file);
-                    checking = false;
-                }
-                catch (Exception ex)
-                {
-                    Debug.Log(ex.ToString());
-                    failed = true;
-                }
-            }).Start();
+            CheckUpdates();
         }
-        float time = 0;
-        string StatePath => Path.Combine(LOADSON_ROOT, "Internal", "release.state");
 
-        string Destination(string file) => file == SignedRelease.Kernel
-            ? Path.Combine(Directory.GetCurrentDirectory(), file)
-            : Path.Combine(LOADSON_ROOT, file.Replace('/', Path.DirectorySeparatorChar));
+        void CheckUpdates()
+        {
+            error = warning = null;
+            offer = null;
+            canLaunch = false;
+            pending = new UpdateOperation(LOADSON_ROOT, Entrypoint.KernelPath, Download);
+        }
+
+        void StopUpdate(string reason)
+        {
+            var operation = pending;
+            if (operation == null || !operation.Cancel()) return;
+            pending = null;
+            canLaunch = operation.CanLaunch;
+            warning = operation.Warning;
+            error = reason;
+            errorScroll = Vector2.zero;
+        }
+
+        void OnDestroy()
+        {
+            pending?.Abandon();
+        }
+
+        void PollUpdate()
+        {
+            var operation = pending;
+            if (operation == null) return;
+            if (!operation.Worker.IsCompleted)
+            {
+                if (operation.TimedOut) StopUpdate("Loadson update timed out.");
+                return;
+            }
+            pending = null;
+            canLaunch = operation.CanLaunch;
+            warning = operation.Warning;
+            try
+            {
+                operation.Complete();
+                if (operation.Installing)
+                {
+                    restartRequired = operation.Changes.Contains(SignedRelease.Kernel);
+                    offer = null;
+                }
+                else if (operation.Changes.Length > 0) offer = operation;
+            }
+            catch (Exception ex) { ShowError(ex, false); }
+        }
 
         internal static byte[] Download(string path, int limit, CancellationToken cancellation = default)
         {
@@ -136,8 +160,7 @@ namespace Updater
         {
             DiscordAPI.Poll(LOADSON_ROOT);
             time += Time.deltaTime;
-            if (load)
-                Load();
+            PollUpdate();
         }
         static float Anim(float from, float to, float time)
         {
@@ -187,23 +210,30 @@ namespace Updater
                 return;
             }
             GUI.Label(new Rect(0, 0, Screen.width, 50), "Loadson Updater", centerText);
-            if (failed)
+            if (error != null)
             {
-                GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
-                {
-                    GUI.Label(new Rect(5, 20, 300, 20), "Could not verify or install update. See log.");
-                    if (canLaunch && GUI.Button(new Rect(5, 40, 140, 20), "Use installed files")) { Load(); }
-                    if (GUI.Button(new Rect(155, 40, 140, 20), "Exit Game")) { Application.Quit(); }
-                }, "Updater error");
+                DrawError();
                 return;
             }
-            if (checking)
+            if (pending != null)
             {
-                GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
+                GUI.Window(0, new Rect(Screen.width / 2 - 160, Screen.height / 2 - 44, 320, 88), _ =>
                 {
-                    GUI.Label(new Rect(5, 20, 300, 20), "Please wait..");
-                    GUI.Label(new Rect(5, 40, 300, 20), "Checking for updates");
+                    GUI.Label(new Rect(10, 23, 300, 24), !pending.CanCancel ? "Finishing update..." :
+                        pending.Installing ? $"Downloading files: {pending.Progress} / {pending.Changes.Length}" :
+                        "Checking for updates...");
+                    if (pending.CanCancel && GUI.Button(new Rect(10, 51, 300, 26), "Cancel"))
+                        StopUpdate("Update cancelled. No installed files were replaced.");
                 }, "Updater");
+                return;
+            }
+            if (warning != null)
+            {
+                DrawNotice("Installation check", warning, "Continue", () =>
+                {
+                    warning = null;
+                    errorScroll = Vector2.zero;
+                });
                 return;
             }
             if (DiscordAPI.needToDownload)
@@ -223,82 +253,91 @@ namespace Updater
                     }, "Discord API");
                 return;
             }
-            if (update.Count == 0)
+            if (restartRequired)
+            {
+                GUI.Window(0, new Rect(Screen.width / 2 - 155, Screen.height / 2 - 54, 310, 108), _ =>
+                {
+                    GUI.Label(new Rect(10, 24, 290, 44), "The Loadson kernel was updated. Restart the game to finish installing it.");
+                    if (GUI.Button(new Rect(10, 72, 290, 26), "Exit Game")) Application.Quit();
+                }, "Restart required");
+                return;
+            }
+            if (offer == null)
             {
                 Load();
                 return;
             }
-            if (!downloading)
+            GUI.Window(0, new Rect(Screen.width / 2 - 170, Screen.height / 2 - 52, 340, 104), _ =>
             {
-                if(updated_kernel)
+                GUI.Label(new Rect(10, 22, 320, 44), canLaunch
+                    ? "Install the complete Loadson update now?"
+                    : "Install Loadson now? Required files are missing. Choosing No will close the game.");
+                if (GUI.Button(new Rect(10, 72, 155, 25), "Yes"))
+                    pending = new UpdateOperation(LOADSON_ROOT, Entrypoint.KernelPath, Download, offer);
+                if (GUI.Button(new Rect(175, 72, 155, 25), "No"))
                 {
-                    GUI.Window(0, new Rect(Screen.width / 2 - 100, Screen.height / 2 - 75, 200, 150), _ =>
-                    {
-                        GUI.Label(new Rect(5, 20, 190, 200), "Because the Kernel (_Loadson.dll) was updated, you need to restart the game.");
-                        if (GUI.Button(new Rect(0, 120, 200, 30), "Quit Game")) Application.Quit();
-                    }, "Restart required");
-                    return;
+                    if (canLaunch) Load();
+                    else Application.Quit();
                 }
-                GUI.Window(0, new Rect(Screen.width / 2 - 170, Screen.height / 2 - 52, 340, 104), _ =>
-                {
-                    GUI.Label(new Rect(10, 22, 320, 44), canLaunch
-                        ? "Install the complete Loadson update now?"
-                        : "Install Loadson now? Required files are missing. Choosing No will close the game.");
-                    if (GUI.Button(new Rect(10, 72, 155, 25), "Yes")) UpdateFiles();
-                    if (GUI.Button(new Rect(175, 72, 155, 25), "No"))
-                    {
-                        if (canLaunch) Load();
-                        else Application.Quit();
-                    }
-                }, "Loadson update");
-                return;
-            }
-            GUI.Window(0, new Rect(Screen.width / 2 - 150, Screen.height / 2 - 30, 300, 65), _ =>
-            {
-                GUI.Label(new Rect(5, 20, 300, 20), "Please wait, downloading files..");
-                GUI.Label(new Rect(5, 40, 300, 20), $"Progress: {downloadProgress} / {update.Count}");
-            }, "Updating files");
+            }, "Loadson update");
         }
-        static bool loaded = false;
-        static bool updated_kernel = false;
+
+        void ShowError(Exception ex, bool launcher)
+        {
+            launcherFailed = launcher;
+            error = ex.ToString();
+            errorScroll = Vector2.zero;
+            Debug.LogError(error);
+        }
+
+        void DrawError()
+        {
+            var text = warning == null ? error : warning + "\n\n" + error;
+            DrawNotice(launcherFailed ? "Launcher failed to start" : "Updater", text, "Retry", () =>
+            {
+                if (launcherFailed) Load();
+                else CheckUpdates();
+            });
+        }
+
+        void DrawNotice(string title, string message, string action, Action proceed)
+        {
+            float width = Mathf.Min(620, Screen.width - 16), height = Mathf.Min(320, Screen.height - 16);
+            GUI.Window(0, new Rect((Screen.width - width) / 2, (Screen.height - height) / 2, width, height), _ =>
+            {
+                var style = new GUIStyle(GUI.skin.label) { richText = false, wordWrap = true, fontSize = 14 };
+                var content = new GUIContent(message);
+                var body = new Rect(0, 0, width - 46, style.CalcHeight(content, width - 46) + 6);
+                errorScroll = GUI.BeginScrollView(new Rect(12, 28, width - 24, height - 78), errorScroll, body);
+                GUI.Label(body, content, style);
+                GUI.EndScrollView();
+                bool offline = error != null && !launcherFailed && canLaunch;
+                float step = (width - 16) / (offline ? 4 : 3);
+                Rect Button(int index) => new Rect(10 + index * step, height - 38, step - 5, 28);
+                if (GUI.Button(Button(0), action)) proceed();
+                if (GUI.Button(Button(1), "Copy")) GUIUtility.systemCopyBuffer = message;
+                if (offline && GUI.Button(Button(2), "Use installed files")) Load();
+                if (GUI.Button(Button(offline ? 3 : 2), "Exit Game")) Application.Quit();
+            }, title);
+        }
+
         void Load()
         {
             if (loaded) return;
-            loaded = true;
-            Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Launcher.dll"))
-            .GetType("Launcher.Entrypoint").GetMethod("Start").Invoke(null, new object[] { DiscordAPI.hasDiscord });
-            Destroy(gameObject);
-        }
-        void UpdateFiles()
-        {
-            downloading = true;
-            downloadProgress = 0;
-            new Thread(() =>
+            try
             {
-                try
-                {
-                    release.Remember(StatePath);
-                    release.Install(update, Destination, file =>
-                    {
-                        var bytes = Download("/files/" + file.Replace(" ", "%20"), 64 * 1024 * 1024);
-                        ++downloadProgress;
-                        return bytes;
-                    });
-                    if (update.Contains(SignedRelease.Kernel))
-                    {
-                        updated_kernel = true;
-                        downloading = false;
-                    }
-                    else
-                        load = true; // run the Load() method on main thread
-                }
-                catch (Exception ex)
-                {
-                    Debug.Log(ex.ToString());
-                    canLaunch = false;
-                    failed = true;
-                }
-            }).Start();
+                var launcher = Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Launcher.dll"));
+                var type = launcher.GetType("Launcher.Entrypoint", true);
+                var start = type.GetMethod("Start", new[] { typeof(bool) });
+                if (start == null) throw new MissingMethodException(type.FullName, "Start(bool)");
+                start.Invoke(null, new object[] { DiscordAPI.hasDiscord });
+                loaded = true;
+                Destroy(gameObject);
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex, true);
+            }
         }
     }
 }

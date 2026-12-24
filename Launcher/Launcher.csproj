@@ -67,6 +67,7 @@
   <ItemGroup>
     <Compile Include="..\Updater\Https.cs" Link="Https.cs" />
     <Compile Include="..\signing\ModRevocations.cs" Link="ModRevocations.cs" />
+    <Compile Include="..\signing\SpeedrunApprovals.cs" Link="SpeedrunApprovals.cs" />
     <Compile Include="..\Updater\RootSignature.cs" Link="RootSignature.cs" />
     <Compile Include="ModPackage.cs" />
     <Compile Include="ModPolicy.cs" />
@@ -74,14 +75,24 @@
     <Compile Include="ModReader.cs" />
     <Compile Include="KarlsonMP.cs" />
     <Compile Include="ModUpdates.cs" />
+    <Compile Include="Bulletin.cs" />
+    <Compile Include="BulletinPage.cs" />
+    <Compile Include="..\Shared\Bulletin.cs" Link="Shared\Bulletin.cs" />
     <Compile Include="ModInstaller.cs" />
     <Compile Include="Entrypoint.cs" />
     <Compile Include="FilePicker.cs" />
     <Compile Include="KeyBinds.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="..\Shared\AssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\ArchiveIcon.png" />
+    <EmbeddedResource Include="Assets\BadgeUnsigned.png" />
+    <EmbeddedResource Include="Assets\BadgeLocal.png" />
+    <EmbeddedResource Include="Assets\BadgeSigned.png" />
+    <EmbeddedResource Include="Assets\BadgeInvalid.png" />
+    <EmbeddedResource Include="Assets\BadgeApproved.png" />
+    <EmbeddedResource Include="Assets\BadgeSpeedrun.png" />
     <EmbeddedResource Include="Assets\AudioFileIcon.png" />
     <EmbeddedResource Include="Assets\DefaultFileIcon.png" />
     <EmbeddedResource Include="Assets\DriveIcon.png" />

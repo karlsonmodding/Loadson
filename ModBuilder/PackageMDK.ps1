@@ -6,8 +6,11 @@ $hash = (Get-FileHash $builder).Hash
 
 # Only ship template files and outputs from this build.
 $files = @{}
-foreach ($name in '.gitattributes', '.gitignore', 'LoadsonMod.sln', 'metadata.txt', 'Mod.cs', 'icon.png', 'Properties/AssemblyInfo.cs', 'exportBundle.cs', 'README.md') {
+foreach ($name in '.gitattributes', '.gitignore', 'LoadsonMod.sln', 'exportBundle.cs', 'README.md') {
     $files[$name] = Join-Path $root "MDK/$name"
+}
+foreach ($name in 'metadata.txt', 'Mod.cs', 'icon.png', 'Properties/AssemblyInfo.cs') {
+    $files["template/$name"] = Join-Path $root "MDK/$name"
 }
 $files['ModBuilder.exe'] = $builder
 foreach ($extension in 'dll','xml') {

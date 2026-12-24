@@ -68,7 +68,8 @@ namespace LoadsonInternal
                 desc.transform.localPosition = new Vector3(-400, -75 + 85 * ModEntry.List.Count - 170 * i - 50, 0);
                 desc.transform.rotation = Quaternion.Euler(0, -90, 0);
                 desc.transform.localScale = new Vector3(1f, 1f, 1f);
-                desc.AddComponent<TextMeshProUGUI>().text = ModEntry.List[i].Signer == null ? "Unsigned | " + ModEntry.List[i].Author : "Signed by " + ModEntry.List[i].Signer;
+                desc.AddComponent<TextMeshProUGUI>().text = ModEntry.List[i].SpeedrunApproved ? "Speedrun approved" :
+                    ModEntry.List[i].Signer == null ? "Unsigned | " + ModEntry.List[i].Author : "Signed by " + ModEntry.List[i].Signer;
 
                 GameObject btn1 = UnityEngine.Object.Instantiate(GO_ModsUI.transform.Find("Back").gameObject);
                 btn1.transform.parent = ScrollContainer.transform;
@@ -119,7 +120,7 @@ namespace LoadsonInternal
             if (viewModIdx < 0 || viewModIdx >= ModEntry.List.Count) return;
             ModEntry mod = ModEntry.List[viewModIdx];
             details.Draw(windowId, mod.FilePath, mod.Signer, mod.DisplayName, mod.Author, mod.Description,
-                mod.DepsRef, mod.Icon, mod.isLegacy, mod.AssetBundle != null, CloseDetails);
+                mod.DepsRef, mod.Icon, mod.isLegacy, mod.AssetBundle != null, CloseDetails, speedrunApproved: mod.SpeedrunApproved);
         }
 
         private static void CloseDetails()

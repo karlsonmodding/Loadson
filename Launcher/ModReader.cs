@@ -7,6 +7,13 @@ namespace LoadsonPackages
     {
         internal ModReader(string path) : base(File.OpenRead(path)) { }
 
+        internal void ReadLegacyHeader(int dependencyCount)
+        {
+            if (dependencyCount != 0)
+                throw new InvalidDataException("Legacy mods that require other mods are no longer supported.");
+            ReadInt32(); // Unused workshop ID precedes the assembly.
+        }
+
         internal int ReadSize()
         {
             int length = ReadInt32();

@@ -28,7 +28,7 @@ namespace Launcher
             var mode = (TrustMode)GUI.Toolbar(new Rect(12, 76, 376, 28), (int)ModPolicy.Mode,
                 new[] { "Permissive", "Standard", "Strict" });
             if (mode != ModPolicy.Mode) ModPolicy.Mode = mode;
-            string description = mode == TrustMode.Strict ? "Only verified signed mods can be installed and loaded."
+            string description = mode == TrustMode.Strict ? "Only signed or speedrun-approved mods can be installed and loaded."
                 : mode == TrustMode.Standard ? "Ask before running unsigned mods. Approval applies only to the exact file you reviewed."
                 : "Allow unsigned mods without asking.";
             GUI.Label(new Rect(12, 112, 376, 65), description);
@@ -97,21 +97,22 @@ namespace Launcher
         {
             try
             {
-                ModInstaller.Install(LOADSON_ROOT, file, (preview, wrapperHash) =>
+                ReloadMods();
+                ModInstaller.Install(LOADSON_ROOT, Path.GetFullPath(file), mods, (preview, wrapperHash) =>
                 {
                     string hash = wrapperHash ?? preview.Hash;
                     if (confirmed != null && hash != confirmed)
                         throw new InvalidDataException("File changed during approval. Select it again.");
-                    if (preview.Signer != null || ModPolicy.Mode == TrustMode.Permissive) return true;
+                    if (preview.Trusted || ModPolicy.Mode == TrustMode.Permissive) return true;
                     if (ModPolicy.Mode == TrustMode.Strict)
                         throw new InvalidDataException("Strict mode blocks unsigned mods.");
-                    bool downgrade = mods.Any(mod => mod.Signer != null && (mod.GUID == preview.GUID ||
+                    bool downgrade = mods.Any(mod => mod.Trusted && (string.Equals(mod.GUID, preview.GUID, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(Path.GetFileNameWithoutExtension(mod.FilePath), Path.GetFileNameWithoutExtension(file),
                             StringComparison.OrdinalIgnoreCase)));
                     if (confirmed == null && (downgrade || !ModPolicy.Approved(hash)))
                     {
                         Ask($"Install unsigned mod {preview.GUID}?\n{Path.GetFileName(file)}\n" +
-                            (downgrade ? "A signed copy is already installed.\n" : "") +
+                            (downgrade ? "A trusted copy is already installed.\n" : "") +
                             (wrapperHash == null ? "" : "This legacy installer may replace shared DLLs.\n") +
                             $"Mods run with your user permissions.\nSHA-256: {hash}",
                             "Approve and install", "Cancel", ok => { if (ok) InstallMod(file, hash); });
@@ -130,8 +131,19 @@ namespace Launcher
         {
             ReloadMods();
             waiting.Clear();
-            if (ModPolicy.Mode == TrustMode.Standard)
-                foreach (var mod in mods.Where(m => m.Enabled && m.Signer == null && !ModPolicy.Approved(m.Hash)))
+            var mode = ModPolicy.Mode;
+            var duplicate = mods.Where(mod => mod.Enabled && mod.SignatureError == null && (mod.Trusted || mode != TrustMode.Strict))
+                .GroupBy(mod => mod.GUID, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault(group => group.Count() > 1);
+            if (duplicate != null)
+            {
+                string files = string.Join("\n", duplicate.Select(mod => $"{Path.GetFileName(mod.FilePath)} (v{mod.Details.Version})"));
+                Ask($"Multiple copies of {duplicate.Key} are enabled:\n{files}\n\nDisable all but one copy before starting. Open Info to check filenames.",
+                    "Back to mods", null, ok => { });
+                return;
+            }
+            if (mode == TrustMode.Standard)
+                foreach (var mod in mods.Where(m => m.Enabled && m.SignatureError == null && !m.Trusted && !ModPolicy.Approved(m.Hash)))
                     waiting.Enqueue(mod);
             NextApproval();
         }
@@ -156,7 +168,7 @@ namespace Launcher
         void StartUpdates()
         {
             if (PlayerPrefs.GetInt(CheckUpdates, 1) == 1)
-                foreach (var mod in mods.Where(m => m.Enabled && m.Signer != null && m.Details.UpdateUrl != null))
+                foreach (var mod in mods.Where(m => m.Enabled && m.Trusted && m.Details.UpdateUrl != null))
                     waiting.Enqueue(mod);
             NextUpdate();
         }
@@ -195,7 +207,7 @@ namespace Launcher
                     offered = Version.Parse(Encoding.ASCII.GetString(bytes).Trim());
                     if (offered > current.Details.Version)
                     {
-                        Ask($"Update {current.GUID} by {current.Signer}?\n" +
+                        Ask((current.SpeedrunApproved ? $"Update speedrun-approved {current.GUID}?\n" : $"Update {current.GUID} by {current.Signer}?\n") +
                             $"{current.Details.Version} to {offered}\n{current.Details.UpdateUrl}",
                             "Download and install", "Skip", ok =>
                             {
@@ -227,7 +239,9 @@ namespace Launcher
             {
                 File.WriteAllBytes(temp, bytes);
                 var candidate = new ModInfo(temp, false);
-                if (installed.Signer == null || candidate.Signer != installed.Signer || candidate.GUID != installed.GUID ||
+                if (installed.SpeedrunApproved && !candidate.SpeedrunApproved)
+                    throw new InvalidDataException("This update is not approved for speedruns in this Loadson release.");
+                if (!installed.Trusted || candidate.Signer != installed.Signer || candidate.GUID != installed.GUID ||
                     candidate.Details.Version != version || version <= installed.Details.Version)
                     throw new InvalidDataException("Unexpected publisher, mod ID or version.");
                 if (ModPolicy.Hash(installed.FilePath) != installed.Hash)

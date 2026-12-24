@@ -12,23 +12,27 @@ namespace ModBuilder
     class Program
     {
         public const string API_ENDPOINT = "https://raw.githubusercontent.com/karlsonmodding/Loadson/deploy";
-        public const string VERSION = "v8";
+        public const string VERSION = "v9";
 
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
-        static readonly string Project = Path.Combine(Root, "LoadsonMod.csproj");
+        static readonly string Solution = Path.Combine(Root, "LoadsonMod.sln");
 
         static int Main(string[] args)
         {
             try
             {
-                if (args.Length > 0 && (args[0] == "--sign" || args[0] == "--verify"))
+                if (args.Length > 0 && args[0] == "--prepare-review")
+                    ModSigning.PrepareReview(args);
+                else if (args.Length > 0 && (args[0] == "--sign" || args[0] == "--verify"))
                     ModSigning.Run(args);
-                else if (args.Length == 0 || args[0] == "--init")
+                else if (args.Length == 0 || args[0] == "--init" || args[0] == "--add")
                     Initialize(args);
+                else if (args.Length == 3 && args[0] == "--package")
+                    Package(args[1], args[2]);
                 else if (args.Length == 1 && !args[0].StartsWith("--"))
-                    Package(args[0]);
+                    Package(Root, Path.Combine(Root, "bin", "Release", args[0] + ".dll"));
                 else
-                    throw new ArgumentException("Usage: ModBuilder --init [AssemblyName] | AssemblyName | --sign | --verify");
+                    throw new ArgumentException("Usage: ModBuilder --init [AssemblyName] | --add AssemblyName | --sign | --verify");
                 return 0;
             }
             catch (Exception ex)
@@ -51,21 +55,73 @@ namespace ModBuilder
 
         static void Initialize(string[] args)
         {
-            if (!File.Exists(Path.Combine(Root, "LoadsonMod.sln")))
+            if (!File.Exists(Solution))
                 throw new FileNotFoundException("Place ModBuilder.exe beside LoadsonMod.sln.");
-            if (args.Length > 2) throw new ArgumentException("Usage: ModBuilder --init [AssemblyName]");
+            bool add = args.Length > 0 && args[0] == "--add";
+            if (args.Length > 2 || (add && args.Length != 2))
+                throw new ArgumentException("Usage: ModBuilder --init [AssemblyName] | --add AssemblyName");
+            bool initialized = File.ReadLines(Solution).Any(line => line.TrimStart().StartsWith("Project("));
             string name = args.Length == 2 ? args[1] : null;
-            if (!File.Exists(Project))
+            if (add || !initialized)
             {
                 if (args.Length == 0)
                 {
                     Console.Write("Mod assembly name: ");
                     name = Console.ReadLine()?.Replace(" ", "_");
                 }
-                if (!Regex.IsMatch(name ?? "", @"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z"))
-                    throw new ArgumentException("Run ModBuilder --init MyMod with a valid assembly name.");
+                if (!Regex.IsMatch(name ?? "", @"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z") || name.EndsWith(".") ||
+                    Regex.IsMatch(name, @"^(con|prn|aux|nul|com[1-9]|lpt[1-9]|lib|bin|obj|certs)(\.|$)", RegexOptions.IgnoreCase))
+                    throw new ArgumentException("Choose a valid assembly name. For example, ModBuilder --init MyMod.");
+                if (File.Exists(Path.Combine(Root, "LoadsonMod.csproj")))
+                    throw new InvalidOperationException("For an older root project, initialize a new MDK and copy your mod into its project folder.");
+                if (Directory.Exists(Path.Combine(Root, name)) || File.Exists(Path.Combine(Root, name)))
+                    throw new IOException("Already exists: " + name);
             }
+            else if (name != null)
+                throw new ArgumentException("Already initialized. Use --add to create another mod.");
 
+            if (!add) RestoreReferences();
+            if (add || !initialized) AddProject(name);
+            Console.WriteLine("Ready to build LoadsonMod.sln.");
+        }
+
+        static void AddProject(string name)
+        {
+            string template = Path.Combine(Root, "template");
+            string dir = Path.Combine(Root, name);
+            string staging = Path.Combine(Root, ".mdk-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(staging, "Properties"));
+            try
+            {
+                File.Copy(Path.Combine(template, "icon.png"), Path.Combine(staging, "icon.png"));
+                File.Copy(Path.Combine(template, "Mod.cs"), Path.Combine(staging, "Mod.cs"));
+                string metadata = File.ReadAllText(Path.Combine(template, "metadata.txt"));
+                File.WriteAllText(Path.Combine(staging, "metadata.txt"), metadata.Replace("displayname=Mod Name", "displayname=" + name));
+                string info = Path.Combine("Properties", "AssemblyInfo.cs");
+                File.WriteAllText(Path.Combine(staging, info), File.ReadAllText(Path.Combine(template, info)).Replace("LoadsonMDK", name));
+                using (var project = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("ModBuilder.modproj")))
+                    File.WriteAllText(Path.Combine(staging, name + ".csproj"), project.ReadToEnd().Replace("%name%", name));
+                Directory.Move(staging, dir);
+                var command = new ProcessStartInfo("dotnet", $"sln LoadsonMod.sln add \"{name}\\{name}.csproj\" --in-root")
+                    { WorkingDirectory = Root, UseShellExecute = false };
+                using (var process = Process.Start(command))
+                {
+                    process.WaitForExit();
+                    if (process.ExitCode != 0) throw new IOException("Project created but could not be added to the solution.");
+                }
+                // dotnet sln add inserts Debug mappings even for a Release-only SDK project.
+                var lines = File.ReadAllLines(Solution);
+                File.WriteAllLines(Solution, lines.Where(line =>
+                    !Regex.IsMatch(line, @"^\s*(?:\{[0-9A-Fa-f-]+\}\.)?Debug\|")), System.Text.Encoding.UTF8);
+            }
+            finally
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            }
+        }
+
+        static void RestoreReferences()
+        {
             string library = Path.Combine(Root, "lib");
             string staging = Path.Combine(Root, ".mdk-" + Guid.NewGuid().ToString("N"));
             try
@@ -100,24 +156,21 @@ namespace ModBuilder
                     Directory.Delete(staging, true);
                 }
             }
-            if (!File.Exists(Project))
-            {
-                using (var template = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("ModBuilder.modproj")))
-                    File.WriteAllText(Project, template.ReadToEnd().Replace("%name%", name));
-            }
-            File.Delete(Path.Combine(Root, "run ModBuilder.exe to initialize project"));
-            Console.WriteLine("Ready to build LoadsonMod.sln.");
         }
 
-        static void Package(string mod_guid)
+        static void Package(string project, string target)
         {
+            string mod_guid = Path.GetFileNameWithoutExtension(target);
+            if (AssemblyName.GetAssemblyName(target).Name != mod_guid)
+                throw new InvalidDataException("Mod DLL filename must match its assembly name.");
+            string output = Path.Combine(Root, mod_guid + ".klm");
             DateTime start = DateTime.Now;
             Console.WriteLine("Loadson ModBuilder " + VERSION);
             Console.WriteLine("Detected mod GUID: " + mod_guid);
             Console.WriteLine("Loading mod binary..");
-            byte[] mod_asm = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "Release", mod_guid + ".dll"));
+            byte[] mod_asm = File.ReadAllBytes(target);
             Console.WriteLine("Loading metadata..");
-            string metadata = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "metadata.txt"));
+            string metadata = File.ReadAllText(Path.Combine(project, "metadata.txt"));
             string m_name = "null", m_author = "null", m_description = "null";
             foreach (string a in metadata.Split('\n'))
             {
@@ -142,16 +195,14 @@ namespace ModBuilder
                 }
             }
             Console.WriteLine("Loading icon data..");
-            byte[] img_data = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.png"));
+            byte[] img_data = File.ReadAllBytes(Path.Combine(project, "icon.png"));
             Console.WriteLine("Loading assetbundle..");
             byte[] assetbundle = null;
-            if (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assetbundle")))
-                assetbundle = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assetbundle"));
+            if (File.Exists(Path.Combine(project, "assetbundle")))
+                assetbundle = File.ReadAllBytes(Path.Combine(project, "assetbundle"));
             Console.WriteLine("Building mod..");
-            if (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, mod_guid + ".klm")))
-                File.Delete(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, mod_guid + ".klm"));
             List<string> extDeps = new List<string>();
-            foreach (var file in Directory.GetFiles(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "Release")))
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(target)).OrderBy(path => path, StringComparer.Ordinal))
             {
                 string dll = Path.GetFileName(file);
                 if (!dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
@@ -163,7 +214,7 @@ namespace ModBuilder
                 extDeps.Add(file);
             }
             Console.WriteLine("External deps: " + extDeps.Count);
-            using (FileStream fs = File.OpenWrite(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, mod_guid + ".klm")))
+            using (FileStream fs = File.Create(output))
             using (BinaryWriter bw = new BinaryWriter(fs))
             {
                 bw.Write(m_name);
@@ -189,8 +240,10 @@ namespace ModBuilder
                 else { bw.Write(assetbundle.Length); bw.Write(assetbundle); }
                 bw.Close();
             }
-            Console.WriteLine("\nBuild succesfully in (" + Math.Ceiling((DateTime.Now - start).TotalMilliseconds) + "ms).");
-            Console.WriteLine("Mod size: " + File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, mod_guid + ".klm")).Length + " B");
+            Console.WriteLine($"Built {output} in {Math.Ceiling((DateTime.Now - start).TotalMilliseconds)}ms.");
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var stream = File.OpenRead(output))
+                Console.WriteLine($"SHA-256: {BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant()}  {mod_guid}.klm");
         }
     }
 }

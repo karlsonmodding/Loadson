@@ -6,9 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       sign:
-        description: Sign this build with the developer certificate
+        description: Sign with developer certificates
         type: boolean
         default: false
+      assembly:
+        description: Optional assembly name to sign (blank signs all)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -23,16 +27,24 @@ jobs:
       - name: Restore references and compile
         shell: pwsh
         run: |
+          if (Get-ChildItem -File -Filter *.klm) { throw 'Remove prebuilt packages from the repository.' }
           .\ModBuilder.exe --init
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet build LoadsonMod.sln -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $mods = @(Get-ChildItem -File -Filter *.klm)
-          if ($mods.Count -ne 1) { throw 'Expected one mod package' }
+          $mods = @(Get-ChildItem -File -Filter *.klm | Sort-Object Name)
+          if (!$mods.Count) { throw 'No mods were built.' }
+          $mods | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content SHA256SUMS -Encoding ascii
+          Get-Content SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-mod
-          path: '*.klm'
+          path: |
+            *.klm
+            SHA256SUMS
           if-no-files-found: error
 
   sign:
@@ -56,21 +68,36 @@ jobs:
         shell: pwsh
         env:
           MOD_SIGNING_KEY: ${{ secrets.MOD_SIGNING_KEY }}
+          SELECTED_MOD: ${{ inputs.assembly }}
         run: |
           if ((Get-FileHash .\ModBuilder.exe).Hash -ne '__BUILDER_SHA256__') { throw 'Unexpected ModBuilder version' }
-          $cert = @(Get-ChildItem certs -File -Filter 'developer-*.key')
-          $mod = @(Get-ChildItem unsigned -File -Filter '*.klm')
-          if ($cert.Count -ne 1 -or $mod.Count -ne 1) { throw 'Expected one certificate and one mod' }
-          $output = Join-Path (New-Item -ItemType Directory signed).FullName $mod[0].Name
-          .\ModBuilder.exe --sign $mod[0].FullName $cert[0].FullName --ci-key $output
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $certs = @(Get-ChildItem certs -File -Filter 'developer-*.key')
+          $mods = @(Get-ChildItem unsigned -File -Filter '*.klm' | Where-Object {
+            !$env:SELECTED_MOD -or $_.BaseName -ceq $env:SELECTED_MOD
+          })
+          if (!$mods.Count) { throw 'No matching mod found.' }
+          $dir = (New-Item -ItemType Directory signed).FullName
+          foreach ($mod in $mods) {
+            # The eighth certificate field scopes the key to one assembly.
+            # ModBuilder verifies the certificate and the actual DLL identity.
+            $cert = @($certs | Where-Object { (Get-Content -LiteralPath $_.FullName)[7] -ceq $mod.BaseName })
+            if ($cert.Count -ne 1) { throw "Expected one developer certificate for $($mod.BaseName)" }
+            $output = Join-Path $dir $mod.Name
+            .\ModBuilder.exe --sign $mod.FullName $cert[0].FullName --ci-key $output
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           $env:MOD_SIGNING_KEY = $null
-          .\ModBuilder.exe --verify $output
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem signed -File -Filter '*.klm' | Sort-Object Name | ForEach-Object {
+            .\ModBuilder.exe --verify $_.FullName | Out-Host
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content signed/SHA256SUMS -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: signed-mod
           path: |
             signed/*.klm
             signed/*.klm.version
+            signed/SHA256SUMS
           if-no-files-found: error

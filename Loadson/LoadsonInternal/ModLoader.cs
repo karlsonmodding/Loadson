@@ -71,28 +71,28 @@ namespace LoadsonInternal
                 string author = reader.ReadString();
                 string description = reader.ReadString();
                 int format = reader.ReadInt32();
-                if (format != ModPackage.Signed && !ModPolicy.AllowUnsigned(reader.BaseStream))
+                string hash = ModPolicy.Hash(reader.BaseStream);
+                bool approved = SpeedrunApprovals.Contains(hash);
+                if (!approved && format != ModPackage.Signed && !ModPolicy.AllowUnsigned(hash))
                 {
                     Console.Log($"Skipping unsigned mod {Path.GetFileName(file)} under {ModPolicy.Mode} policy.");
                     return;
                 }
                 if (format >= 0)
                 {
-                    var dependencies = new List<string>();
-                    for (int i = 0; i < format; i++)
-                        dependencies.Add(reader.ReadString());
-                    int workshop = reader.ReadInt32();
+                    reader.ReadLegacyHeader(format);
                     byte[] binary = reader.ReadSection();
-                    CheckModName(ModEntry.ExtractGUID(binary));
-                    ModEntry.List.Add(new ModEntry(name, author, description, dependencies, workshop,
-                        binary, reader.ReadSection(), reader.ReadSection(), file));
+                    CheckModName(ModEntry.ExtractGUID(binary), file);
+                    ModEntry.List.Add(new ModEntry(name, author, description, binary, reader.ReadSection(),
+                        reader.ReadSection(), file) { isLegacy = true, SpeedrunApproved = approved });
                     return;
                 }
-                var package = ModPackage.Read(reader, format, ModEntry.ExtractGUID);
+                var package = approved ? ModPackage.ReadPayload(reader, format) :
+                    ModPackage.Read(reader, format, ModEntry.ExtractGUID);
 
                 string id = package.AssemblyId ?? ModEntry.ExtractGUID(package.Binary);
-                CheckModName(id);
-                bool signed = package.Signer != null;
+                CheckModName(id, file);
+                bool signed = approved || package.Signer != null;
                 // Commit dependency choices only after the entire mod is accepted.
                 var pending = new Dictionary<string, (System.Version, byte[])>(external_deps.Comparer);
                 foreach (var dep in package.Dependencies)
@@ -130,9 +130,11 @@ namespace LoadsonInternal
                 ModEntry.List.Add(new ModEntry(name, author, description, package.Binary, package.Icon, package.Bundle, file)
                 {
                     Signer = package.Signer,
+                    SpeedrunApproved = approved,
                     DepsRef = package.Dependencies.Select(dep => $"{dep.Name} {dep.Version}").ToArray()
                 });
-                Console.Log(package.Signer == null ? "Unsigned mod" : "Verified mod signer: " + package.Signer);
+                Console.Log(approved ? "Speedrun approved by SHA-256" :
+                    package.Signer == null ? "Unsigned mod" : "Verified mod signer: " + package.Signer);
                 foreach (var dependency in pending)
                     external_deps[dependency.Key] = dependency.Value;
                 if (signed)
@@ -143,9 +145,13 @@ namespace LoadsonInternal
             }
         }
 
-        private static void CheckModName(string id)
+        private static void CheckModName(string id, string file)
         {
-            if (signedMods.Contains(id) || pinned.Contains(id))
+            var existing = ModEntry.List.FirstOrDefault(mod =>
+                string.Equals(mod.ModGUID, id, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+                throw new InvalidDataException($"Skipping {Path.GetFileName(file)}: assembly {id} already provided by {Path.GetFileName(existing.FilePath)}.");
+            if (pinned.Contains(id))
                 throw new InvalidDataException($"Assembly {id} is already reserved by a signed mod.");
         }
 
@@ -159,6 +165,22 @@ namespace LoadsonInternal
 
         public static int LoadedMods { get; private set; } = 0;
         internal static bool HasUnsignedMods { get; private set; }
+        internal static bool OnlySpeedrunMods { get; private set; }
+        internal static string ApprovedModNames { get; private set; }
+
+        static void UpdateModStatus(ModEntry[] attempted)
+        {
+            LoadedMods = attempted.Count(mod => mod.enabled);
+            // A constructor or OnEnable can run code before throwing.
+            HasUnsignedMods = attempted.Any(mod => !mod.SpeedrunApproved && mod.Signer == null);
+            OnlySpeedrunMods = LoadedMods > 0 && !Hook_Managers_Start.unity_explorer &&
+                attempted.All(mod => mod.SpeedrunApproved);
+            ApprovedModNames = OnlySpeedrunMods
+                ? string.Join(", ", attempted.Where(mod => mod.enabled).Select(mod =>
+                    string.IsNullOrWhiteSpace(mod.DisplayName) ? mod.ModGUID : mod.DisplayName.Replace('\n', ' ').Replace('\r', ' ').Trim()))
+                : null;
+        }
+
         static bool allowLegacyDependencies;
         public static void LoadList()
         {
@@ -166,52 +188,32 @@ namespace LoadsonInternal
             Console.Log("Injecting assembly resolve");
             AppDomain.CurrentDomain.AssemblyResolve += GenericAssemblyResolve;
             Console.Log("Loading mods..");
-            int loadedMods = 1, countall = 0;
-            while (loadedMods > 0)
+            var attempted = ModEntry.List.ToArray();
+            foreach (var mod in attempted)
             {
-                loadedMods = 0;
-                foreach (var mod in ModEntry.List.Where(x => x.Deps.Count == 0 && x.instance == null).ToArray())
+                if (mod.instance != null) continue;
+                Console.Log("Loading " + mod.DisplayName);
+                try
                 {
-                    Console.Log("Loading " + mod.DisplayName);
-                    mod.instance = SafeCall(() =>
-                    {
-                        mod.assembly = AppDomain.CurrentDomain.Load(mod.AsmData);
-                        var type = mod.assembly.GetTypes().FirstOrDefault(t => t.BaseType == typeof(Mod) && !t.IsAbstract);
-                        if (type == null) throw new InvalidDataException("Missing Mod class in " + mod.FilePath);
-                        return (Mod)Activator.CreateInstance(type);
-                    });
-                    if (mod.instance == null)
-                    {
-                        Console.OpenConsole();
-                        ModEntry.List.Remove(mod);
-                        continue;
-                    }
+                    mod.assembly = AppDomain.CurrentDomain.Load(mod.AsmData);
+                    var type = mod.assembly.GetTypes().FirstOrDefault(t => t.BaseType == typeof(Mod) && !t.IsAbstract);
+                    if (type == null) throw new InvalidDataException("Missing Mod class in " + mod.FilePath);
+                    mod.instance = (Mod)Activator.CreateInstance(type);
                     mod.instance.entry = mod;
-                    SafeCall(mod.instance.OnEnable);
+                    mod.instance.OnEnable();
                     mod.enabled = true;
-
-                    foreach (ModEntry clear in from x in ModEntry.List where x.Deps.Contains(mod.ModGUID) select x) clear.Deps.Remove(mod.ModGUID);
-                    loadedMods++;
-                    countall++;
                 }
-            }
-            if (countall < ModEntry.List.Count)
-            {
-                Console.Log("<color=red>Not all mods were loaded</color>");
-                foreach (var mod in ModEntry.List.Where(x => x.Deps.Count > 0).ToArray())
+                catch (Exception ex)
                 {
-                    string s = "";
-                    foreach (string d in mod.Deps) s += d + ',';
-                    Console.Log("[" + mod.ModGUID + "] Missing: " + s);
+                    Console.Log($"Failed to load {mod.ModGUID}: {ex}");
                     ModEntry.List.Remove(mod);
+                    Console.OpenConsole();
                 }
-                Console.OpenConsole();
             }
-            Console.Log("Loaded " + countall + " mods");
-            LoadedMods = countall;
-            HasUnsignedMods = ModEntry.List.Any(mod => mod.enabled && mod.Signer == null);
+            UpdateModStatus(attempted);
+            Console.Log("Loaded " + LoadedMods + " mods");
             if (Loader.discord_exists)
-                DiscordRPC.UpdateRPC(details: "Running with " + countall + " mod" + (countall == 1 ? "" : "s"));
+                DiscordRPC.UpdateRPC(details: "Running with " + LoadedMods + " mod" + (LoadedMods == 1 ? "" : "s"));
         }
 
         private static Assembly GenericAssemblyResolve(object sender, ResolveEventArgs args)

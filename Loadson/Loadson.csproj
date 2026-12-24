@@ -257,6 +257,7 @@
     <Compile Include="LoadsonInternal\MenuCustom.cs" />
     <Compile Include="LoadsonInternal\ModEntry.cs" />
     <Compile Include="..\signing\ModRevocations.cs" Link="ModRevocations.cs" />
+    <Compile Include="..\signing\SpeedrunApprovals.cs" Link="SpeedrunApprovals.cs" />
     <Compile Include="..\Updater\RootSignature.cs" Link="RootSignature.cs" />
     <Compile Include="..\Launcher\ModPackage.cs" Link="ModPackage.cs" />
     <Compile Include="..\Launcher\ModPolicy.cs" Link="LoadsonInternal\ModPolicy.cs" />
@@ -272,6 +273,7 @@
     <Compile Include="Loadson\Mod.cs" />
     <Compile Include="Loadson\Preferences.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="..\Shared\AssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
     <Compile Include="Properties\Version.cs" />
   </ItemGroup>
   <ItemGroup>

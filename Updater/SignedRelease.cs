@@ -22,9 +22,50 @@ namespace Updater
         private readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
         private readonly long serial, revision, expires;
         private readonly string manifestHash;
+        private readonly byte[][] proof;
 
         internal SignedRelease(byte[] key, byte[] keySignature, byte[] manifest, byte[] signature)
-            : this(key, keySignature, manifest, signature, "loadson", Targets) { }
+            : this(key, keySignature, manifest, signature, "loadson", Targets)
+        {
+            proof = new[] { key, keySignature, manifest, signature };
+        }
+
+        // The installed release can differ from the newest offer recorded in release.state.
+        internal void SaveInstalled(string path)
+        {
+            string temp = path + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var writer = new BinaryWriter(File.Create(temp)))
+                    foreach (var part in proof)
+                    {
+                        writer.Write(part.Length);
+                        writer.Write(part);
+                    }
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { File.Delete(temp); }
+        }
+
+        internal static SignedRelease ReadInstalled(string path)
+        {
+            using (var reader = new BinaryReader(File.OpenRead(path)))
+            {
+                byte[] ReadPart(int max)
+                {
+                    int size = reader.ReadInt32();
+                    if (size <= 0 || size > max) throw new InvalidDataException("Invalid cached release length.");
+                    var data = reader.ReadBytes(size);
+                    if (data.Length != size) throw new EndOfStreamException();
+                    return data;
+                }
+                var release = new SignedRelease(ReadPart(2048), ReadPart(384), ReadPart(4096), ReadPart(384));
+                if (reader.BaseStream.Position != reader.BaseStream.Length)
+                    throw new InvalidDataException("Unexpected cached release data.");
+                return release;
+            }
+        }
 
         internal SignedRelease(byte[] key, byte[] keySignature, byte[] manifest, byte[] signature,
             string product, string[] targets)
@@ -137,7 +178,7 @@ namespace Updater
         // Verify every download before replacing anything. Keep backups on the same
         // volume as each destination so a failed replacement can be rolled back.
         internal void Install(IEnumerable<string> changes, Func<string, string> destination,
-            Func<string, byte[]> download)
+            Func<string, byte[]> download, Action beforeCommit = null)
         {
             var staged = new List<string>();
             var committed = new Stack<string>();
@@ -152,6 +193,7 @@ namespace Updater
                     File.WriteAllBytes(path + suffix, bytes);
                 }
                 CheckExpiry();
+                beforeCommit?.Invoke();
                 foreach (string path in staged)
                 {
                     if (File.Exists(path)) File.Replace(path + suffix, path, path + suffix + ".bak");

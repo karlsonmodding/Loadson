@@ -14,6 +14,7 @@ namespace Doorstop
     public class Entrypoint
     {
         static string LOADSON_ROOT;
+        static string kernelPath;
         static byte[] updater, ggmpatcher;
         static string[] deps = { "MonoMod.Utils", "MonoMod.RuntimeDetour", "MonoMod.Core", "MonoMod.Backports", "MonoMod.ILHelpers", "MonoMod.Iced", "Mono.Cecil", "System.ValueTuple" };
         static Dictionary<string, byte[]> deps_data = new Dictionary<string, byte[]>();
@@ -31,9 +32,22 @@ namespace Doorstop
             }
         }
 
+        static string ResolveKernelPath()
+        {
+            // Doorstop can supply a relative path. Resolve it before Unity changes directories.
+            string target = Environment.GetEnvironmentVariable("DOORSTOP_INVOKE_DLL_PATH");
+            if (string.IsNullOrEmpty(target)) target = "_Loadson.dll";
+            if (!File.Exists(target)) return null;
+            string path = Path.GetFullPath(target);
+            var comparison = Path.DirectorySeparatorChar == '\\'
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Equals(Path.GetFileName(path), "_Loadson.dll", comparison) ? path : null;
+        }
+
         public static void Start()
         {
             if (Environment.GetCommandLineArgs().Contains("-vanilla")) return;
+            kernelPath = ResolveKernelPath();
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
             Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal"));
             // TLS provider selection is cached. Wait until Unity startup before any HTTPS or TLS probes.
@@ -53,7 +67,7 @@ namespace Doorstop
             if(args.LoadedAssembly.GetName().Name == "UnityEngine.CoreModule" && !updater_loaded)
             {
                 updater_loaded = true;
-                AppDomain.CurrentDomain.Load(updater).GetType("Updater.Entrypoint").GetMethod("Start").Invoke(null, Array.Empty<object>());
+                AppDomain.CurrentDomain.Load(updater).GetType("Updater.Entrypoint").GetMethod("Start").Invoke(null, new object[] { kernelPath });
             }
         }
 

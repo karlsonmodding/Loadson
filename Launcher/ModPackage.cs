@@ -13,6 +13,7 @@ namespace LoadsonPackages
     internal sealed class ModPackage
     {
         internal const int Signed = -2;
+        internal const string VerifiedSigner = "Loadson (verified)";
         internal readonly List<(string Name, System.Version Version, byte[] Data)> Dependencies =
             new List<(string, System.Version, byte[])>();
         internal byte[] Binary, Icon, Bundle;
@@ -22,7 +23,8 @@ namespace LoadsonPackages
         // The negative marker also prevents a changed format byte from looking like a -1 count.
         internal const int Marker = unchecked((int)0xB24D4C4B); // KLM + high-bit version marker
 
-        internal static ModPackage Read(ModReader reader, int format, Func<byte[], string> assemblyName)
+        // Parsing alone never assigns a signer. Only Read authenticates a package.
+        internal static ModPackage ReadPayload(ModReader reader, int format)
         {
             if (format != -1 && format != Signed) throw new InvalidDataException("Unknown mod format.");
             if (format == Signed && reader.ReadInt32() != Marker) throw new InvalidDataException("Invalid signed mod header.");
@@ -40,8 +42,18 @@ namespace LoadsonPackages
             package.Binary = reader.ReadSection();
             package.Icon = reader.ReadSection();
             package.Bundle = reader.ReadSection();
+            return package;
+        }
+
+        internal static ModPackage Read(ModReader reader, int format, Func<byte[], string> assemblyName,
+            Action<ModPackage> preview = null)
+        {
+            var package = ReadPayload(reader, format);
             if (format == Signed)
             {
+                long payloadEnd = reader.BaseStream.Position;
+                // The launcher can display the untrusted metadata even when verification fails.
+                preview?.Invoke(package);
                 var ca = reader.ReadSection(2048);
                 var caSignature = reader.ReadSection(384);
                 var developer = reader.ReadSection(2048);
@@ -50,9 +62,56 @@ namespace LoadsonPackages
                 var signature = reader.ReadSection(384);
                 if (reader.BaseStream.Position != reader.BaseStream.Length)
                     throw new InvalidDataException("Trailing data in signed mod.");
-                package.Verify(ca, caSignature, developer, certificateSignature, manifest, signature, assemblyName);
+                if (ca.Length == 0 && caSignature.Length == 0)
+                {
+                    // Direct root delegation. The two empty CA slots distinguish this from a developer chain.
+                    ReviewCertificate(developer, certificateSignature, out var modulus);
+                    if (!manifest.SequenceEqual(ReviewManifest(reader.BaseStream, payloadEnd, developer)))
+                        throw new InvalidDataException("Reviewed mod contents differ from the manifest.");
+                    VerifySignature(modulus, manifest, signature);
+                    package.AssemblyId = assemblyName(package.Binary);
+                    package.Signer = VerifiedSigner;
+                }
+                else package.Verify(ca, caSignature, developer, certificateSignature, manifest, signature, assemblyName);
             }
             return package;
+        }
+
+        internal static string ReviewCertificate(byte[] certificate, byte[] signature, out string modulus)
+        {
+            if (!Updater.RootSignature.Verify(certificate, signature))
+                throw new InvalidDataException("Untrusted review certificate.");
+            var fields = Certificate(certificate, "loadson-verified-v1", 5);
+            ModRevocations.CheckReview("verified", Number(fields[1]));
+            modulus = fields[4];
+            return "verified";
+        }
+
+        // Cover the complete KLM through the bundle, including all display metadata and the icon.
+        internal static byte[] ReviewManifest(Stream stream, long length, byte[] certificate)
+        {
+            long position = stream.Position;
+            using (var sha = SHA256.Create())
+            using (var output = new MemoryStream())
+            using (var writer = new BinaryWriter(output))
+            {
+                writer.Write("loadson-mod-review-v1");
+                writer.Write(sha.ComputeHash(certificate));
+                sha.Initialize();
+                stream.Position = 0;
+                var buffer = new byte[65536];
+                while (length > 0)
+                {
+                    int count = stream.Read(buffer, 0, (int)Math.Min(length, buffer.Length));
+                    if (count == 0) throw new EndOfStreamException();
+                    sha.TransformBlock(buffer, 0, count, buffer, 0);
+                    length -= count;
+                }
+                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                stream.Position = position;
+                writer.Write(sha.Hash);
+                return output.ToArray();
+            }
         }
 
         // BinaryWriter uses little-endian Int32 counts and length-prefixed UTF-8 strings.

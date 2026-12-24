@@ -64,7 +64,8 @@ namespace LoadsonPackages
         }
 
         internal void Draw(int id, string file, string signer, string name, string author,
-            string description, string[] dependencies, Texture2D icon, bool legacy, bool bundle, Action onClose)
+            string description, string[] dependencies, Texture2D icon, bool legacy, bool bundle, Action onClose,
+            string trust = null, bool speedrunApproved = false)
         {
             float width = Mathf.Min(620, Screen.width - 12);
             float height = Mathf.Min(570, Screen.height - 12);
@@ -77,11 +78,14 @@ namespace LoadsonPackages
                 }
                 var style = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
                 float textWidth = width - 52;
-                string text = $"{Id}   v{Version}\nSigner: {signer ?? "Unsigned"}\nFile: {Path.GetFileName(file)}\n" +
-                    $"Format: {(legacy ? "Legacy" : signer == null ? "Unsigned KLM" : "Signed KLM")}\n" +
+                string text = $"{Id}   v{Version}\n" +
+                    (speedrunApproved ? "Speedrun approved by SHA-256\n" : $"Signer: {signer ?? "Unsigned"}\n") +
+                    $"File: {Path.GetFileName(file)}\n" +
+                    (trust == null || speedrunApproved ? "" : $"Status: {trust}\n") +
+                    $"Format: {(legacy ? "Legacy" : speedrunApproved ? "KLM" : signer == null ? "Unsigned KLM" : "Signed KLM")}\n" +
                     $"Asset bundle: {(bundle ? "Included" : "None")}\n" +
                     $"Dependencies: {(dependencies.Length == 0 ? "None" : string.Join(", ", dependencies))}\n" +
-                    (signer != null && UpdateUrl != null ? $"Update source: {UpdateUrl}\n" : "") +
+                    ((speedrunApproved || signer != null) && UpdateUrl != null ? $"Update source: {UpdateUrl}\n" : "") +
                     $"\nStatic analysis of the main DLL\nAPI references: {calls}\nNative libraries: {(native == "" ? "None detected" : native)}\n" +
                     $"Assembly references: {references}\n\nDisplay name: {name}\nAuthor: {author}\n\n{description}";
                 var content = new GUIContent(text);

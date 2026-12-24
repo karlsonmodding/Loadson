@@ -8,3 +8,5 @@ build
 *-private.pem
 *.p8
 /LoadsonMDK.zip
+RELEASE-v4.0.0.md
+bulletin.xml

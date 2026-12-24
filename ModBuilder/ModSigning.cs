@@ -11,6 +11,66 @@ namespace ModBuilder
     {
         static string AssemblyName(byte[] binary) => Assembly.ReflectionOnlyLoad(binary).GetName().Name;
 
+        // Called by signing/review.sh. Only public data crosses the WSL/Windows boundary.
+        internal static void PrepareReview(string[] args)
+        {
+            if (args.Length != 5)
+                throw new ArgumentException("--prepare-review verified input.klm certificate.key staging-file");
+            var certificate = File.ReadAllBytes(args[3]);
+            var proof = File.ReadAllBytes(args[3] + ".sig");
+            if (ModPackage.ReviewCertificate(certificate, proof, out _) != args[1])
+                throw new InvalidDataException("Wrong certificate role.");
+
+            using (var reader = new ModReader(args[2]))
+            {
+                string name = reader.ReadString(), author = reader.ReadString(), description = reader.ReadString();
+                int format = reader.ReadInt32();
+                long start = reader.BaseStream.Position + (format == ModPackage.Signed ? sizeof(int) : 0);
+                var mod = ModPackage.ReadPayload(reader, format);
+                long length = reader.BaseStream.Position - start;
+                if (format == ModPackage.Signed)
+                {
+                    // Strip the entire previous chain, even if expired. No trust is inherited.
+                    foreach (int limit in new[] { 2048, 384, 2048, 384, 1024 * 1024, 384 })
+                        reader.ReadSection(limit);
+                    Console.WriteLine("Replacing the previous signature without relying on its validity.");
+                }
+                if (reader.BaseStream.Position != reader.BaseStream.Length)
+                    throw new InvalidDataException("Trailing data in source mod.");
+                var identity = Assembly.ReflectionOnlyLoad(mod.Binary).GetName();
+                Console.WriteLine($"Reviewing {identity.Name} v{identity.Version} for {args[1]}");
+                using (var output = new FileStream(args[4], FileMode.CreateNew, FileAccess.ReadWrite))
+                using (var writer = new BinaryWriter(output))
+                {
+                    writer.Write(name);
+                    writer.Write(author);
+                    writer.Write(description);
+                    writer.Write(ModPackage.Signed);
+                    writer.Write(ModPackage.Marker);
+                    reader.BaseStream.Position = start;
+                    var buffer = new byte[65536];
+                    while (length > 0)
+                    {
+                        int count = reader.BaseStream.Read(buffer, 0, (int)Math.Min(length, buffer.Length));
+                        if (count == 0) throw new EndOfStreamException();
+                        output.Write(buffer, 0, count);
+                        length -= count;
+                    }
+                    var manifest = ModPackage.ReviewManifest(output, output.Position, certificate);
+                    writer.Write(0);
+                    writer.Write(0);
+                    foreach (var section in new[] { certificate, proof, manifest })
+                    {
+                        writer.Write(section.Length);
+                        writer.Write(section);
+                    }
+                    writer.Write(384); // review.sh appends the RSA-3072 signature and verifies the result
+                    File.WriteAllBytes(args[4] + ".request", manifest);
+                    File.WriteAllText(args[4] + ".version", identity.Version.ToString());
+                }
+            }
+        }
+
         internal static void Run(string[] args)
         {
             bool signing = args.Length == 5 && args[0] == "--sign";

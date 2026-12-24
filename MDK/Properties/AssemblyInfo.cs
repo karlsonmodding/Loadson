@@ -19,9 +19,6 @@ using System.Runtime.InteropServices;
 // COM, set the ComVisible attribute to true on that type.
 [assembly: ComVisible(false)]
 
-// The following GUID is for the ID of the typelib if this project is exposed to COM
-[assembly: Guid("b9c79912-a6e6-42a2-8452-5336d454a627")]
-
 // Version information for an assembly consists of the following four values:
 //
 //      Major Version

@@ -7,6 +7,17 @@ namespace LoadsonPackages
     // Distributed inside the signed Launcher and Loadson DLLs and compiled into ModBuilder.
     internal static class ModRevocations
     {
+        private static readonly HashSet<(string Role, long Serial)> Reviews = new HashSet<(string, long)>
+        {
+            // ("verified", 1), one per line.
+        };
+
+        internal static void CheckReview(string role, long serial)
+        {
+            if (Reviews.Contains((role, serial)))
+                throw new InvalidDataException($"Revoked {role} certificate {serial}.");
+        }
+
         private static readonly HashSet<long> Issuers = new HashSet<long>
         {
             // One revoked CA serial per line.

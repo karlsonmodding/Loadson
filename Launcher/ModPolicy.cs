@@ -51,10 +51,10 @@ namespace LoadsonPackages
             PlayerPrefs.Save();
         }
 
-        internal static bool AllowUnsigned(Stream stream)
+        internal static bool AllowUnsigned(string hash)
         {
             var mode = Mode;
-            return mode == TrustMode.Permissive || (mode == TrustMode.Standard && Approved(Hash(stream)));
+            return mode == TrustMode.Permissive || (mode == TrustMode.Standard && Approved(hash));
         }
     }
 }
