@@ -1,22 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="19">
-  <Announcement id="news-1" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-2" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-3" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-4" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-5" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-6" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-7" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-8" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-9" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-10" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-11" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-12" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-13" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-14" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-15" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-16" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-17" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-18" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
-  <Announcement id="news-19" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
+<Announcements sequence="2">
+  <Announcement id="news-2" category="Download Links" title="Speedrun Tools" date="2026-12-24" pinned="true"># Mods that can/should be used in their respective CE
+- [b]EnemyCounter[/b] [1] - Used in All Enemies (and derivate) CE.
+- [b]BoomerMod[/b] [2] - Needed in its CE. You spawn with a boomer on all levels.<Link label="EnemyCounter" url="https://example.com/" /><Link label="BoomerMod" url="https://example.com/" /></Announcement>
 </Announcements>
