@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="1">
+<Announcements sequence="19">
   <Announcement id="news-1" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
   <Announcement id="news-2" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
   <Announcement id="news-3" category="test" title="hello!" date="2026-12-24" pinned="true"># :3</Announcement>
