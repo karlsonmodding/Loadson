@@ -1,18 +1,23 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Updater
 {
     /// <summary>Verifies KarlsonMP releases against the root embedded in the running kernel.</summary>
     public sealed class KarlsonMPRelease
     {
-        private static readonly string[] Files =
+        private static void ValidateFiles(string[] files)
         {
-            "Preloader.dll", "KarlsonMP.dll", "Google.Protobuf.dll", "KarlsonMapEditor.LevelLoader.dll",
-            "RiptideNetworking.dll", "System.Memory.dll", "System.Runtime.CompilerServices.Unsafe.dll",
-            "karlsonmp.bundle"
-        };
+            // Only the client entry points are fixed. Dependencies come from the signed KMP manifest.
+            if (!files.Contains("KarlsonMP.dll") || !files.Contains("karlsonmp.bundle"))
+                throw new InvalidDataException("Incomplete KarlsonMP release.");
+            foreach (string file in files)
+                if (file.Length > 128 || !Regex.IsMatch(file, @"\A[A-Za-z0-9_][A-Za-z0-9_.-]*\.(dll|bundle)\z") ||
+                    Regex.IsMatch(file, @"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    throw new InvalidDataException("Invalid KarlsonMP release filename.");
+        }
 
         private readonly SignedRelease release;
         private readonly string directory;
@@ -22,7 +27,7 @@ namespace Updater
             directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "Loadson", "KarlsonMP");
             release = new SignedRelease(Download(download, "kmp.key", 2048), Download(download, "kmp.key.sig", 384),
-                Download(download, "manifest", 4096), Download(download, "manifest.sig", 384), "karlsonmp", Files);
+                Download(download, "manifest", 16384), Download(download, "manifest.sig", 384), "karlsonmp", ValidateFiles);
         }
 
         private static byte[] Download(Func<string, int, byte[]> fetch, string path, int limit)
@@ -41,7 +46,7 @@ namespace Updater
             using (File.Open(package.PathFor("update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 package.release.Remember(package.PathFor("release.state"));
-                var changes = Files.Where(file => !package.release.Matches(file, package.PathFor(file))).ToArray();
+                var changes = package.release.Files.Where(file => !package.release.Matches(file, package.PathFor(file))).ToArray();
                 int completed = 0;
                 progress?.Invoke(0, changes.Length);
                 package.release.Install(changes, package.PathFor, file =>
@@ -50,7 +55,7 @@ namespace Updater
                     progress?.Invoke(++completed, changes.Length);
                     return bytes;
                 });
-                foreach (string file in Files)
+                foreach (string file in package.release.Files)
                     package.ReadVerified(file);
             }
             return package.ReadVerified;
@@ -58,10 +63,10 @@ namespace Updater
 
         private string PathFor(string file) => Path.Combine(directory, file);
 
-        // Only the fixed list above can select a local file, even for assembly resolution.
+        // A leftover file from an older release cannot be selected by this reader.
         private byte[] ReadVerified(string file)
         {
-            if (!Files.Contains(file)) return null;
+            if (!release.Files.Contains(file)) return null;
             return release.VerifyFile(file, File.ReadAllBytes(PathFor(file)));
         }
     }

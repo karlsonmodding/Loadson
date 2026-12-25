@@ -8,7 +8,6 @@
  * This part of code is strictly licensed under MelonLoader's license, Apache-2.0 license
  * https://github.com/LavaGang/MelonLoader/blob/master/LICENSE.md
  */
-#if !LoadsonAPI
 #pragma warning disable IDE0051
 using HarmonyLib;
 using System;
@@ -17,14 +16,21 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 
-namespace LoadsonInternal
+namespace Launcher
 {
-    public static class ForcedCultureInfo
+    internal static class ForcedCultureInfo
     {
-        private static CultureInfo SelectedCultureInfo = CultureInfo.InvariantCulture;
+        private static readonly CultureInfo SelectedCultureInfo = CultureInfo.InvariantCulture;
+        private static bool installed;
 
         public static void Install()
         {
+            if (installed) return;
+            var harmony = new Harmony("loadson.launcher.culture");
+            CultureInfo.DefaultThreadCurrentCulture = SelectedCultureInfo;
+            CultureInfo.DefaultThreadCurrentUICulture = SelectedCultureInfo;
+            Thread.CurrentThread.CurrentCulture = SelectedCultureInfo;
+            Thread.CurrentThread.CurrentUICulture = SelectedCultureInfo;
             Type PatchType = typeof(ForcedCultureInfo);
             HarmonyMethod PatchMethod_Get = new HarmonyMethod(PatchType.GetMethod("GetMethod", BindingFlags.NonPublic | BindingFlags.Static));
             HarmonyMethod PatchMethod_Set = new HarmonyMethod(PatchType.GetMethod("SetMethod", BindingFlags.NonPublic | BindingFlags.Static));
@@ -32,25 +38,21 @@ namespace LoadsonInternal
             Type CultureInfoType = typeof(CultureInfo);
             Type ThreadType = typeof(Thread);
 
-            foreach (FieldInfo fieldInfo in ThreadType
-                .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-                .Where(x => x.FieldType == CultureInfoType))
-                fieldInfo.SetValue(null, SelectedCultureInfo);
-
             foreach (PropertyInfo propertyInfo in ThreadType
                 .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
                 .Where(x => x.PropertyType == CultureInfoType))
             {
                 MethodInfo getMethod = propertyInfo.GetGetMethod();
                 if (getMethod != null)
-                    try { Loader.Harmony.Patch(getMethod, PatchMethod_Get); }
-                    catch (Exception ex) { Loadson.Console.Log($"<color=red>Exception Patching Thread Get Method {propertyInfo.Name}: {ex}</color>"); }
+                    try { harmony.Patch(getMethod, PatchMethod_Get); }
+                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"Cannot patch {getMethod.Name}: {ex}"); }
 
                 MethodInfo setMethod = propertyInfo.GetSetMethod();
                 if (setMethod != null)
-                    try { Loader.Harmony.Patch(setMethod, PatchMethod_Set); }
-                    catch (Exception ex) { Loadson.Console.Log($"<color=red>Exception Patching Thread Set Method {propertyInfo.Name}: {ex}</color>"); }
+                    try { harmony.Patch(setMethod, PatchMethod_Set); }
+                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"Cannot patch {setMethod.Name}: {ex}"); }
             }
+            installed = true;
         }
         private static bool GetMethod(ref CultureInfo __result)
         {
@@ -61,4 +63,3 @@ namespace LoadsonInternal
     }
 }
 #pragma warning restore
-#endif

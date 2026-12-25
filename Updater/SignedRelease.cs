@@ -9,7 +9,7 @@ namespace Updater
 {
     internal sealed class SignedRelease
     {
-        // Only these targets may be updated. Never build local paths from downloaded strings.
+        // Loadson itself always requires this exact list in this order.
         internal const string Kernel = "_Loadson.dll";
         internal static readonly string[] Targets =
         {
@@ -20,12 +20,17 @@ namespace Updater
         };
 
         private readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
+        internal IEnumerable<string> Files => hashes.Keys;
         private readonly long serial, revision, expires;
         private readonly string manifestHash;
         private readonly byte[][] proof;
 
         internal SignedRelease(byte[] key, byte[] keySignature, byte[] manifest, byte[] signature)
-            : this(key, keySignature, manifest, signature, "loadson", Targets)
+            : this(key, keySignature, manifest, signature, "loadson", files =>
+            {
+                if (!System.Linq.Enumerable.SequenceEqual(files, Targets))
+                    throw new InvalidDataException("Unexpected Loadson release files.");
+            })
         {
             proof = new[] { key, keySignature, manifest, signature };
         }
@@ -68,7 +73,7 @@ namespace Updater
         }
 
         internal SignedRelease(byte[] key, byte[] keySignature, byte[] manifest, byte[] signature,
-            string product, string[] targets)
+            string product, Action<string[]> validateFiles)
         {
             if (!RootSignature.Verify(key, keySignature))
                 throw new InvalidDataException("Invalid release authorization signature.");
@@ -90,27 +95,34 @@ namespace Updater
                     throw new InvalidDataException("Invalid release signature.");
             }
 
-            string[] lines = Lines(manifest, product + "-manifest-v1", 3 + targets.Length);
+            string[] lines = Lines(manifest, product + "-manifest-v1");
+            if (lines.Length < 5 || lines.Length > 68)
+                throw new InvalidDataException("Expected 1 to 64 release files.");
             if (Number(lines[1]) != serial)
                 throw new InvalidDataException("Release key serial mismatch.");
             revision = Number(lines[2]);
             manifestHash = Hash(manifest);
-            for (int i = 0; i < targets.Length; ++i)
+            var files = new string[lines.Length - 4];
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < files.Length; ++i)
             {
                 string line = lines[i + 3];
-                if (line.Length < 66 || line.Substring(64) != "  " + targets[i])
+                if (line.Length <= 66 || line[64] != ' ' || line[65] != ' ')
                     throw new InvalidDataException("Unexpected release file.");
+                string file = files[i] = line.Substring(66);
+                if (!names.Add(file)) throw new InvalidDataException("Duplicate release file.");
                 string digest = line.Substring(0, 64);
                 foreach (char c in digest)
                     if (!Uri.IsHexDigit(c)) throw new InvalidDataException("Invalid SHA-256 digest.");
-                hashes.Add(targets[i], digest);
+                hashes.Add(file, digest);
             }
+            validateFiles(files);
         }
 
-        private static string[] Lines(byte[] bytes, string header, int count)
+        private static string[] Lines(byte[] bytes, string header, int? count = null)
         {
             var lines = Encoding.ASCII.GetString(bytes).Split('\n');
-            if (lines.Length != count + 1 || lines[count] != "" || lines[0] != header)
+            if ((count.HasValue && lines.Length != count.Value + 1) || lines[lines.Length - 1] != "" || lines[0] != header)
                 throw new InvalidDataException("Invalid " + header + " document.");
             return lines;
         }

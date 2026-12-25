@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -19,7 +20,7 @@ namespace Launcher
 
         static Announcement[] ReadBulletin()
         {
-            const string url = "https://raw.githubusercontent.com/karlsonmodding/Loadson/main/bulletin.xml";
+            const string url = "https://raw.githubusercontent.com/karlsonmodding/Loadson/refs/heads/bulletin/bulletin.xml";
             try { return Bulletin.Parse(LoadsonInternal.Https.Download(url, Bulletin.Limit, default, 5000)); }
             catch (Exception) { return null; }
         }
@@ -66,6 +67,26 @@ namespace Launcher
             }
         }
 
+        static GUIContent ListTitle(Announcement post, GUIStyle style, float width)
+        {
+            string title = (post.Unread ? "(Unread) " : "") + (post.Pinned ? "[PINNED] " : "") +
+                post.Title.Replace('\r', ' ').Replace('\n', ' ');
+            var label = new GUIContent(title);
+            if (style.CalcSize(label).x <= width) return label;
+
+            var offsets = StringInfo.ParseCombiningCharacters(title);
+            int low = 0, high = offsets.Length - 1;
+            while (low < high)
+            {
+                int mid = (low + high + 1) / 2;
+                label.text = title.Substring(0, offsets[mid]) + "…";
+                if (style.CalcSize(label).x <= width) low = mid;
+                else high = mid - 1;
+            }
+            label.text = title.Substring(0, offsets[low]).TrimEnd() + "…";
+            return label;
+        }
+
         void DrawBulletin()
         {
             float w = Mathf.Min(Screen.width - 16, 760), h = Mathf.Min(Screen.height - 16, 450);
@@ -81,26 +102,20 @@ namespace Launcher
 
                 float left = Mathf.Floor(w * 0.35f), height = h - 40;
                 var item = new GUIStyle(GUI.skin.button) {
-                    richText = false, wordWrap = true, alignment = TextAnchor.MiddleLeft, fontSize = 13
+                    richText = false, wordWrap = false, clipping = TextClipping.Clip,
+                    alignment = TextAnchor.MiddleLeft, fontSize = 13
                 };
                 var pinned = new GUIStyle(item) { fontStyle = FontStyle.Bold };
-                var rows = new List<(Announcement post, GUIContent label, GUIStyle style, Rect rect)>();
-                float y = 0;
-                foreach (var post in posts)
+                const int stride = 30;
+                listScroll = GUI.BeginScrollView(new Rect(10, 30, left, height), listScroll, new Rect(0, 0, left - 22, posts.Length * stride));
+                for (int i = 0; i < posts.Length; i++)
                 {
+                    var post = posts[i];
                     var style = post.Pinned ? pinned : item;
-                    var label = new GUIContent((post.Unread ? "(Unread) " : "") + post.Title +
-                        (string.IsNullOrEmpty(post.Category) ? "" : "\n" + post.Category));
-                    float size = Mathf.Max(44, style.CalcHeight(label, left - 22) + 8);
-                    rows.Add((post, label, style, new Rect(0, y, left - 22, size)));
-                    y += size + 4;
-                }
-                listScroll = GUI.BeginScrollView(new Rect(10, 30, left, height), listScroll, new Rect(0, 0, left - 22, y));
-                foreach (var row in rows)
-                {
-                    if (GUI.Toggle(row.rect, row.post == selectedPost, row.label, row.style) && row.post != selectedPost)
+                    var rect = new Rect(0, i * stride, left - 22, stride - 2);
+                    if (GUI.Toggle(rect, post == selectedPost, ListTitle(post, style, rect.width), style) && post != selectedPost)
                     {
-                        selectedPost = row.post;
+                        selectedPost = post;
                         pageScroll = Vector2.zero;
                     }
                 }
@@ -115,10 +130,9 @@ namespace Launcher
             var text = new GUIStyle(GUI.skin.label) { richText = false, wordWrap = true, fontSize = 14 };
             var heading = new GUIStyle(text) { fontSize = 19, fontStyle = FontStyle.Bold };
             var title = new GUIContent(post.Title);
-            var meta = string.Join("  •  ", new[] { post.Category, post.Date }.Where(s => !string.IsNullOrEmpty(s)));
             float width = area.width - 22;
             if (page == null || page.Post != post || page.Width != width)
-                page = new BulletinPage(post, width, text, heading, title, meta);
+                page = new BulletinPage(post, width, text, heading, title);
             pageScroll = GUI.BeginScrollView(area, pageScroll, new Rect(0, 0, width, page.Height));
             page.Draw();
             GUI.EndScrollView();

@@ -12,7 +12,6 @@ namespace BulletinEditor
         readonly Document document;
         readonly ListBox posts = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
         readonly TextBox title = new TextBox { Dock = DockStyle.Fill };
-        readonly TextBox category = new TextBox { Width = 150 };
         readonly TextBox date = new TextBox { Width = 110 };
         readonly CheckBox pinned = new CheckBox { Text = "Pinned", AutoSize = true };
         readonly RichTextBox body = new RichTextBox { Dock = DockStyle.Fill, DetectUrls = false, Font = new Font("Consolas", 11) };
@@ -108,7 +107,7 @@ namespace BulletinEditor
                     i == 6 ? new RowStyle(SizeType.Absolute, 135) : new RowStyle(SizeType.AutoSize));
             panel.Controls.Add(Caption("Announcement title"));
             panel.Controls.Add(title);
-            panel.Controls.Add(Row(Caption("Category"), category, Caption("Date (YYYY-MM-DD)"), date, pinned));
+            panel.Controls.Add(Row(Caption("Date (YYYY-MM-DD)"), date, pinned));
             tools.Controls.AddRange(new Control[] {
                 ButtonFor("Header", () => Prefix("# ")), ButtonFor("List", () => Prefix("- ")),
                 ButtonFor("Bold", () => Wrap("b")), ButtonFor("Italic", () => Wrap("i")),
@@ -165,7 +164,6 @@ namespace BulletinEditor
             posts.SelectedItem = post;
             delete.Enabled = post != null;
             title.Text = post?.Title ?? "";
-            category.Text = post?.Category ?? "";
             date.Text = post == null ? DateTime.Today.ToString("yyyy-MM-dd") : post.Date ?? "";
             pinned.Checked = post?.Pinned ?? false;
             body.Text = post?.Body ?? "";
@@ -182,7 +180,7 @@ namespace BulletinEditor
         {
             links.EndEdit();
             var post = new Announcement {
-                Title = title.Text.Trim(), Category = Optional(category.Text), Date = Optional(date.Text),
+                Title = title.Text.Trim(), Date = Optional(date.Text),
                 Pinned = pinned.Checked, Body = body.Text.Replace("\r", "").Trim()
             };
             foreach (DataGridViewRow row in links.Rows)
@@ -198,8 +196,8 @@ namespace BulletinEditor
         bool Discard()
         {
             var draft = Draft();
-            bool changed = current == null ? draft.Title != "" || draft.Body != "" || draft.Category != null || draft.Links.Count != 0 :
-                draft.Title != current.Title || draft.Body != current.Body || draft.Category != current.Category ||
+            bool changed = current == null ? draft.Title != "" || draft.Body != "" || draft.Links.Count != 0 :
+                draft.Title != current.Title || draft.Body != current.Body ||
                 draft.Date != current.Date || draft.Pinned != current.Pinned ||
                 !draft.Links.Select(l => (l.Label, l.Url)).SequenceEqual(current.Links.Select(l => (l.Label, l.Url)));
             return !changed || MessageBox.Show(this, "Discard unsaved changes?", "Announcements",

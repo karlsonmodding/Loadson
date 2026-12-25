@@ -249,7 +249,6 @@
     <Compile Include="LoadsonAPI\TimerText.cs" />
     <Compile Include="LoadsonInternal\Console.cs" />
     <Compile Include="LoadsonInternal\DiscordRPC.cs" />
-    <Compile Include="LoadsonInternal\ForcedCultureInfo.cs" />
     <Compile Include="LoadsonInternal\HarmonyHooks.cs" />
     <Compile Include="LoadsonInternal\InputHandler.cs" />
     <Compile Include="LoadsonInternal\LinuxCursorX11Fix.cs" />

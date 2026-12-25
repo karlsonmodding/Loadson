@@ -15,12 +15,12 @@ namespace Launcher
         readonly List<(Rect rect, GUIContent content, GUIStyle style, bool underline, Uri link)> items =
             new List<(Rect, GUIContent, GUIStyle, bool, Uri)>();
 
-        public BulletinPage(Announcement post, float width, GUIStyle text, GUIStyle heading, GUIContent title, string meta)
+        public BulletinPage(Announcement post, float width, GUIStyle text, GUIStyle heading, GUIContent title)
         {
             Post = post;
             Width = width;
             AddBlock(title, heading);
-            if (meta.Length != 0) AddBlock(new GUIContent(meta), text);
+            if (!string.IsNullOrEmpty(post.Date)) AddBlock(new GUIContent(post.Date), text);
             Height += 6;
             float x = 0, line = 20;
             var styles = new Dictionary<(int, FontStyle, string), GUIStyle>();
@@ -72,13 +72,12 @@ namespace Launcher
             }
             Height += line + 12;
             var button = new GUIStyle(GUI.skin.button) { richText = false, wordWrap = true, alignment = TextAnchor.MiddleLeft };
-            int index = 0;
             foreach (var link in post.Links)
             {
                 var uri = link.Target;
                 if (uri == null) continue;
                 string label = string.IsNullOrWhiteSpace(link.Label) ? uri.Host : link.Label + " (" + uri.Host + ")";
-                AddBlock(new GUIContent("[" + (++index) + "]  " + label, uri.AbsoluteUri), button, false, uri);
+                AddBlock(new GUIContent(label, uri.AbsoluteUri), button, false, uri);
             }
         }
 

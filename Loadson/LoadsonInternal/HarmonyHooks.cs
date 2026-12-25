@@ -19,8 +19,6 @@ namespace LoadsonInternal
         {
             Console.Log("Detoured Managers.Start");
 
-            ForcedCultureInfo.Install();
-
             ModMenu._init();
             Loadson.Preferences._load();
 

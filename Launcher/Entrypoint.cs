@@ -23,6 +23,7 @@ namespace Launcher
             if (AppDomain.CurrentDomain.GetAssemblies().First(x => x.GetName().Name == "Updater").GetType("Updater.Entrypoint").GetMethod("UpdaterPatched") == null)
                 ShouldRestartGame = true;
             HasDiscordAPI = discord;
+            if (!ShouldRestartGame) ForcedCultureInfo.Install();
             var launcher = new GameObject("Launcher");
             try
             {
@@ -181,7 +182,7 @@ namespace Launcher
             speedrunBadge = LoadBadge("Speedrun");
             ReloadMods();
             modManagerScroll = new Vector2(0, 0);
-            has_kmp = File.Exists(Path.Combine(LOADSON_ROOT, "KarlsonMP", "Preloader.dll"));
+            has_kmp = File.Exists(Path.Combine(LOADSON_ROOT, "KarlsonMP", "KarlsonMP.dll"));
             KeyBinds.Load();
             if (!Entrypoint.ShouldRestartGame) bulletin = Task.Run(ReadBulletin);
         }

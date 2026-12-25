@@ -80,6 +80,7 @@
     <Compile Include="..\Shared\Bulletin.cs" Link="Shared\Bulletin.cs" />
     <Compile Include="ModInstaller.cs" />
     <Compile Include="Entrypoint.cs" />
+    <Compile Include="ForcedCultureInfo.cs" />
     <Compile Include="FilePicker.cs" />
     <Compile Include="KeyBinds.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

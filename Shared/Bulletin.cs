@@ -54,7 +54,6 @@ namespace Launcher
     public class Announcement
     {
         [XmlAttribute("id")] public string Id;
-        [XmlAttribute("category")] public string Category;
         [XmlAttribute("title")] public string Title;
         [XmlAttribute("date")] public string Date;
         [XmlAttribute("pinned")] public bool Pinned;

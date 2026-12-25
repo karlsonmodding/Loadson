@@ -78,11 +78,11 @@ namespace Launcher
             AppDomain.CurrentDomain.AssemblyResolve += ResolveKarlsonMP;
             try
             {
-                var preloader = Assembly.Load(files("Preloader.dll"));
-                var start = preloader.GetType("Preloader.Entrypoint", true).GetMethod("StartVerified",
-                    new[] { typeof(Func<string, byte[]>) });
-                if (start == null) throw new MissingMethodException("KarlsonMP requires a signed-release preloader.");
-                start.Invoke(null, new object[] { files });
+                var bundle = files("karlsonmp.bundle");
+                var client = Assembly.Load(files("KarlsonMP.dll"));
+                var prepare = client.GetType("KarlsonMP.Loader", true).GetMethod("PrepareVerified", new[] { typeof(byte[]) });
+                if (prepare == null) throw new MissingMethodException("Update KarlsonMP to a client with Loader.PrepareVerified(byte[]).");
+                prepare.Invoke(null, new object[] { bundle });
                 SceneManager.LoadScene(0);
             }
             catch (Exception ex)
