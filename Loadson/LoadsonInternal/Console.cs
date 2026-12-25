@@ -160,6 +160,8 @@ namespace LoadsonInternal
             blackTx.SetPixel(0, 0, new Color(35f / 255f, 31f / 255f, 32f / 255f));
             blackTx.Apply();
             if (Preferences.instance.fileLog) File.AppendAllText(Path.Combine(Loader.LOADSON_ROOT, "log"), $"\n\n[{DateTime.Now}]\n");
+            consoleWindow.height = Mathf.Min(800, Screen.height - 40);
+            consoleWindow.width = Mathf.Min(1000, Screen.width - 40);
         }
         private static int windowId = -1;
 
@@ -172,6 +174,8 @@ namespace LoadsonInternal
         private static Vector2 consoleScroll = new Vector2(0, 0);
 
         //public static string startLog = "Loadson\n  made by devilExE\n  licensed under MIT license\n\n";
+        static bool bottom = true;
+        static float oldY;
         public static void _ongui()
         {
             if (consoleOpen)
@@ -180,7 +184,11 @@ namespace LoadsonInternal
                 {
                     GUI.DragWindow(new Rect(0, 0, 1000, 20));
                     Vector2 size = GUI.skin.label.CalcSize(new GUIContent(content));
-                    consoleScroll = GUI.BeginScrollView(new Rect(5, 20, 995, 780), consoleScroll, new Rect(0, 0, size.x + 50, size.y + 50));
+                    if (bottom && size.y > oldY)
+                        consoleScroll.y = size.y - consoleWindow.height;
+                    bottom = consoleScroll.y >= size.y - consoleWindow.height;
+                    oldY = size.y;
+                    consoleScroll = GUI.BeginScrollView(new Rect(5, 20, 995, 780), consoleScroll, new Rect(0, 0, size.x, size.y));
                     GUI.Label(new Rect(0, 0, size.x + 50, size.y + 50), content);
                     GUI.EndScrollView();
                 }, "Loadson console");
