@@ -228,7 +228,7 @@ namespace Launcher
             int titleFontSize = Mathf.FloorToInt(baseSize.y / 2);
             backdropText = $"<size={titleFontSize}><color=#413d3eff><b>LOADSON</b></color></size>";
             int versionFontSize = Mathf.Clamp(Mathf.RoundToInt(baseSize.y / 13), 13, 29);
-            versionText = $"<size={versionFontSize}><color=#FFFFFFFF>v{LoadsonBuild.Version}</color></size>";
+            versionText = $"<size={versionFontSize}>v{LoadsonBuild.Version}</size>";
             var titleSize = backdrop.CalcSize(new GUIContent(backdropText));
             versionSize = backdrop.CalcSize(new GUIContent(versionText));
             // CalcSize includes the line spacing and the blank space after the last glyph.

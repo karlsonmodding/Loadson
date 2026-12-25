@@ -16,9 +16,9 @@ namespace LoadsonInternal
             foreach (ModEntry mod in from x in ModEntry.List where x.instance != null select x)
                 ModLoader.SafeCall(mod.instance.OnGUI);
 
-            string explorer = Hook_Managers_Start.unity_explorer ? "UE and " : "";
-            string status = ModLoader.HasUnsignedMods ? " <color=#FFFF00><b>[UNSIGNED]</b></color>" :
-                ModLoader.OnlySpeedrunMods ? " <color=#00FF00><b>[APPROVED]</b></color>" : "";
+            string explorer = Hook_Managers_Start.unity_explorer ? "<color=cyan>UE</color> and " : "";
+            string status = ModLoader.HasUnsignedMods ? " <color=yellow><b>[UNSIGNED]</b></color>" :
+                ModLoader.OnlySpeedrunMods ? " <color=lime><b>[APPROVED]</b></color>" : "";
             string noun = ModLoader.LoadedMods == 1 ? "mod" : "mods";
             GUI.Label(new Rect(1, Screen.height - 17, 1000, 100),
                 $"<b>Loadson v{Version.ver}</b> Loaded {explorer}{ModLoader.LoadedMods}{status} {noun}.");

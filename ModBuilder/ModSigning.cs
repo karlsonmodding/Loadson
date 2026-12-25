@@ -139,6 +139,23 @@ namespace ModBuilder
             }
         }
 
+        static string FindOpenSsl()
+        {
+            foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+            {
+                string directory = entry.Trim().Trim('"');
+                if (!Path.IsPathRooted(directory)) continue;
+                string executable = Path.Combine(directory, "openssl.exe");
+                if (File.Exists(executable)) return executable;
+            }
+
+            string programFiles = Environment.GetEnvironmentVariable("ProgramW6432")
+                ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string bundled = Path.Combine(programFiles, @"Git\usr\bin\openssl.exe");
+            if (File.Exists(bundled)) return bundled;
+            throw new FileNotFoundException("Cannot find openssl.exe. Run ModBuilder from Git Bash or add OpenSSL to PATH.");
+        }
+
         static byte[] Sign(byte[] manifest, string privateKey)
         {
             if (privateKey == "--ci-key")
@@ -156,11 +173,13 @@ namespace ModBuilder
                 finally { Array.Clear(der, 0, der.Length); }
             }
 
+            if (!File.Exists(privateKey)) throw new FileNotFoundException("Private key not found: " + privateKey);
+            string openssl = FindOpenSsl();
             string path = Path.GetTempFileName();
             try
             {
                 File.WriteAllBytes(path, manifest);
-                var info = new ProcessStartInfo("openssl", $"dgst -sha256 -sign \"{Path.GetFullPath(privateKey)}\" \"{path}\"")
+                var info = new ProcessStartInfo(openssl, $"dgst -sha256 -sign \"{Path.GetFullPath(privateKey)}\" \"{path}\"")
                 {
                     UseShellExecute = false,
                     RedirectStandardOutput = true

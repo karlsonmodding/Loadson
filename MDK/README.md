@@ -55,7 +55,7 @@ Save the returned `mod-ca.key`, `mod-ca.key.sig`, `developer-1.key` and `develop
 
 ## Sign locally
 
-From the project in Git Bash, run
+Local signing looks for `openssl.exe` on PATH and then in the default Git for Windows installation. If you installed Git elsewhere, use Git Bash. From the project in Git Bash, run
 
 ```bash
 ./ModBuilder.exe --sign MyMod.klm certs/developer-1.key "$HOME/MyMod-keys/developer-private.pem" MyMod.signed.klm

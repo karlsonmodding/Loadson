@@ -275,7 +275,7 @@ namespace Launcher
                 for (int i = 0; i < Options.Length; i++)
                 {
                     string color = "<color=white>";
-                    if (i == Index) color = "<color=#00FF00>";
+                    if (i == Index) color = "<color=lime>";
                     if (GUI.Button(new Rect(pos.x, pos.y - pos.height * (Options.Length - i), pos.width, pos.height), color + Options[i] + "</color>", dropdownButton))
                     {
                         Index = i;

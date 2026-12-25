@@ -10,8 +10,8 @@ namespace LoadsonPackages
         // Add one quoted digest per line with a trailing comma and a mod/version comment.
         private static readonly HashSet<string> Hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "9f817bf0401f91f2e8c60e13cd2a16eb3e94a4c5c70b039696dcd12a3172120f", // EnemyCounter
-            "5f4888d6d59396fadf48e2763ee78d74f7f54f153608a812ec593b3a8b02a4c8", // BoomerMod
+            "181691152af1e7f01b6dcb139e9ddc64d50a02a1ce0abf3d91890943f02d6c14", // EnemyCounter
+            "acbc17ac2a072c27137730bd4eb15cb3809a6f9cc531801de44c18f3fa783f02", // BoomerMod
         };
 
         internal static bool Contains(string hash) => Hashes.Contains(hash);
