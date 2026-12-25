@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="3">
-  <Announcement id="news-3" title="Loadson v4.0.0" date="2026-12-24" pinned="true"># This update is not fully complete yet
-I still have to announce it and make new install archives with an updated UD and the new kernel.</Announcement>
+<Announcements sequence="7">
+  <Announcement id="news-7" title="Changelog v4.0.0" date="2026-12-26" pinned="false"># What's new
+- Change graphics and keybinds in the launcher.
+- Check a mod's signer under [b]Info[/b]. Loadson asks before running unsigned mods by default.
+- Review available mod updates before installing them.
+- Look for the blue stopwatch on builds approved for speedruns.
+
+# Adding mods
+Click [b]Open Folder[/b], copy in your .klm files, then click [b]Refresh[/b]. New mods are enabled by default. Older .klmi installers are no longer supported.</Announcement>
 </Announcements>
