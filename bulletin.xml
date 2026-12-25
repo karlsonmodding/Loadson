@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="7">
+<Announcements sequence="8">
+  <Announcement id="news-8" title="KarlsonMP" date="2026-12-26" pinned="false">[b]KarlsonMP is currently unfunctional[/b]
+I still need to update it and move it to the new loading/signing/verifying chain.</Announcement>
   <Announcement id="news-7" title="Changelog v4.0.0" date="2026-12-26" pinned="false"># What's new
 - Change graphics and keybinds in the launcher.
 - Check a mod's signer under [b]Info[/b]. Loadson asks before running unsigned mods by default.
