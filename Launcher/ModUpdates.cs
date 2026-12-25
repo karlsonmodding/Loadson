@@ -12,7 +12,7 @@ namespace Launcher
 {
     public partial class LauncherBehaviour
     {
-        const string CheckUpdates = "Loadson.CheckModUpdates";
+        const string CheckUpdates = "LoadsonCheckModUpdates";
         readonly Queue<ModInfo> waiting = new Queue<ModInfo>();
         string message, accept, decline;
         Action<bool> answer;
@@ -98,9 +98,9 @@ namespace Launcher
             try
             {
                 ReloadMods();
-                ModInstaller.Install(LOADSON_ROOT, Path.GetFullPath(file), mods, (preview, wrapperHash) =>
+                ModInstaller.Install(LOADSON_ROOT, Path.GetFullPath(file), mods, preview =>
                 {
-                    string hash = wrapperHash ?? preview.Hash;
+                    string hash = preview.Hash;
                     if (confirmed != null && hash != confirmed)
                         throw new InvalidDataException("File changed during approval. Select it again.");
                     if (preview.Trusted || ModPolicy.Mode == TrustMode.Permissive) return true;
@@ -113,13 +113,11 @@ namespace Launcher
                     {
                         Ask($"Install unsigned mod {preview.GUID}?\n{Path.GetFileName(file)}\n" +
                             (downgrade ? "A trusted copy is already installed.\n" : "") +
-                            (wrapperHash == null ? "" : "This legacy installer may replace shared DLLs.\n") +
                             $"Mods run with your user permissions.\nSHA-256: {hash}",
                             "Approve and install", "Cancel", ok => { if (ok) InstallMod(file, hash); });
                         return false;
                     }
                     ModPolicy.Approve(hash);
-                    if (wrapperHash != null) ModPolicy.Approve(preview.Hash);
                     return true;
                 });
                 ReloadMods();

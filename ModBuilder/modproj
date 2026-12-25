@@ -14,8 +14,8 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" />
-    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" ExcludeAssets="runtime" />
     <Reference Include="Assembly-CSharp" Publicize="true">
       <HintPath>..\lib\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
@@ -36,6 +36,9 @@
     <Error Text="Loadson mods support only the Release configuration." />
   </Target>
   <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
-    <Exec Command="&quot;$(MSBuildProjectDirectory)\..\ModBuilder.exe&quot; --package &quot;$(MSBuildProjectDirectory)&quot; &quot;$(TargetPath)&quot;" />
+    <ItemGroup>
+      <ModDependency Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
+    </ItemGroup>
+    <Exec Command="&quot;$(MSBuildProjectDirectory)\..\ModBuilder.exe&quot; --package &quot;$(MSBuildProjectDirectory)&quot; &quot;$(TargetPath)&quot; --deps @(ModDependency->'&quot;%(FullPath)&quot;', ' ')" />
   </Target>
 </Project>

@@ -59,7 +59,6 @@ namespace Updater
         void Check()
         {
             Directory.CreateDirectory(Path.Combine(root, "Internal", "Loadson deps"));
-            Directory.CreateDirectory(Path.Combine(root, "Internal", "Common deps"));
             Directory.CreateDirectory(Path.Combine(root, "Mods", "Disabled"));
             bool installed = SignedRelease.Targets.All(file => file == SignedRelease.Kernel || File.Exists(Destination(file)));
             if (File.Exists(CachePath))

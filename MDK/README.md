@@ -11,6 +11,10 @@ dotnet build LoadsonMod.sln -c Release
 
 The MDK supports Release builds only. Setup clones KarlsonFiles once for the solution and installs the bundled API references. Edit `MyMod/Mod.cs`, `MyMod/metadata.txt` and `MyMod/icon.png`. Place an optional `assetbundle` beside them. Build again and copy `MyMod.klm` from the solution root to `%APPDATA%\Loadson\Mods`. Closed-source projects can build and sign entirely on your PC.
 
+ModBuilder packages the project's top-level Copy Local DLLs. Add managed dependencies as project or NuGet references. Loose DLLs placed in `bin/Release` are ignored. The game, Loadson and Harmony are already available at runtime, and the publicizer runs only during the build.
+
+When upgrading an existing project, update `ModBuilder.exe` and the CI workflow together. Generate a fresh project with `--add` and copy its two default `PackageReference` entries and `PackageMod` target into your existing project, replacing the old ones. Keep your own references.
+
 ## Multiple mods in one solution
 
 Run these commands from the same folder to add more mods and build them together.

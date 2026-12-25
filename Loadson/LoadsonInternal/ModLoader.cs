@@ -181,10 +181,8 @@ namespace LoadsonInternal
                 : null;
         }
 
-        static bool allowLegacyDependencies;
         public static void LoadList()
         {
-            allowLegacyDependencies = ModPolicy.Mode != TrustMode.Strict;
             Console.Log("Injecting assembly resolve");
             AppDomain.CurrentDomain.AssemblyResolve += GenericAssemblyResolve;
             Console.Log("Loading mods..");
@@ -227,13 +225,6 @@ namespace LoadsonInternal
             if (external_deps.ContainsKey(Name.Name))
                 // don't really need to check for compatiblity because preloader takes care of that
                 return Assembly.Load(external_deps[Name.Name].Item2);
-
-            // common deps will also get depracated in favor of embedded ones
-            if (allowLegacyDependencies)
-            {
-                resolved = Path.Combine(Loader.LOADSON_ROOT, "Internal", "Common deps", Name.Name + ".dll");
-                if (File.Exists(resolved)) return Assembly.LoadFile(resolved);
-            }
 
             ModEntry resolveMod = ModEntry.List.FirstOrDefault(x => x.assembly?.FullName == args.Name);
             if (resolveMod != null) return resolveMod.assembly;

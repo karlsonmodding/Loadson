@@ -1,5 +1,6 @@
 #if !LoadsonAPI
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using UnityEngine;
@@ -10,19 +11,44 @@ namespace LoadsonPackages
 
     internal static class ModPolicy
     {
-        const string Setting = "Loadson.TrustMode";
+        const string Setting = "LoadsonLocalTrust";
+        static readonly HashSet<string> trusted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static TrustMode mode = TrustMode.Standard;
+        static bool loaded;
+
+        // Load once on the first policy check. Hashing alone never touches PlayerPrefs.
+        static void Load()
+        {
+            if (loaded) return;
+            string[] fields = PlayerPrefs.GetString(Setting, "").Split(',');
+            if (Enum.TryParse(fields[0], out TrustMode saved) && Enum.IsDefined(typeof(TrustMode), saved))
+            {
+                mode = saved;
+                for (int i = 1; i < fields.Length; i++)
+                    if (fields[i].Length == 64) trusted.Add(fields[i]);
+            }
+            loaded = true;
+        }
+
+        static void Save()
+        {
+            PlayerPrefs.SetString(Setting, mode.ToString() + (trusted.Count == 0 ? "" : "," + string.Join(",", trusted)));
+            PlayerPrefs.Save();
+        }
 
         internal static TrustMode Mode
         {
             get
             {
-                int value = PlayerPrefs.GetInt(Setting, (int)TrustMode.Standard);
-                return value >= 0 && value <= 2 ? (TrustMode)value : TrustMode.Standard;
+                Load();
+                return mode;
             }
             set
             {
-                PlayerPrefs.SetInt(Setting, (int)value);
-                PlayerPrefs.Save();
+                Load();
+                if (mode == value) return;
+                mode = value;
+                Save();
             }
         }
 
@@ -43,12 +69,16 @@ namespace LoadsonPackages
             using (var stream = File.OpenRead(file)) return Hash(stream);
         }
 
-        internal static bool Approved(string hash) => PlayerPrefs.GetInt("Loadson.Trusted." + hash, 0) == 1;
+        internal static bool Approved(string hash)
+        {
+            Load();
+            return trusted.Contains(hash);
+        }
 
         internal static void Approve(string hash)
         {
-            PlayerPrefs.SetInt("Loadson.Trusted." + hash, 1);
-            PlayerPrefs.Save();
+            Load();
+            if (trusted.Add(hash)) Save();
         }
 
         internal static bool AllowUnsigned(string hash)

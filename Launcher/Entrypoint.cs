@@ -312,7 +312,7 @@ namespace Launcher
 
             DrawBulletinButton();
             if (GUI.Button(new Rect(300, 0, 130, 30), "<size=14>Install Mod</size>"))
-                FilePicker.PickFile("Select mod to install", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), new List<(string, string)> { ("KLM file", "*.klm"), ("KLMI file", "*.klmi"), }, (file) =>
+                FilePicker.PickFile("Select mod to install", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), new List<(string, string)> { ("KLM file", "*.klm") }, (file) =>
                 {
                     if (!File.Exists(file)) return;
                     InstallMod(file);

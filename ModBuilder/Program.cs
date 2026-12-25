@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -27,10 +26,10 @@ namespace ModBuilder
                     ModSigning.Run(args);
                 else if (args.Length == 0 || args[0] == "--init" || args[0] == "--add")
                     Initialize(args);
-                else if (args.Length == 3 && args[0] == "--package")
-                    Package(args[1], args[2]);
-                else if (args.Length == 1 && !args[0].StartsWith("--"))
-                    Package(Root, Path.Combine(Root, "bin", "Release", args[0] + ".dll"));
+                else if (args.Length >= 4 && args[0] == "--package" && args[3] == "--deps")
+                    Package(args[1], args[2], args.Skip(4).OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray());
+                else if (args[0] == "--package" || !args[0].StartsWith("--"))
+                    throw new ArgumentException("Update the mod project to the current MDK template and build it with MSBuild.");
                 else
                     throw new ArgumentException("Usage: ModBuilder --init [AssemblyName] | --add AssemblyName | --sign | --verify");
                 return 0;
@@ -158,7 +157,7 @@ namespace ModBuilder
             }
         }
 
-        static void Package(string project, string target)
+        static void Package(string project, string target, string[] extDeps)
         {
             string mod_guid = Path.GetFileNameWithoutExtension(target);
             if (AssemblyName.GetAssemblyName(target).Name != mod_guid)
@@ -201,19 +200,7 @@ namespace ModBuilder
             if (File.Exists(Path.Combine(project, "assetbundle")))
                 assetbundle = File.ReadAllBytes(Path.Combine(project, "assetbundle"));
             Console.WriteLine("Building mod..");
-            List<string> extDeps = new List<string>();
-            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(target)).OrderBy(path => path, StringComparer.Ordinal))
-            {
-                string dll = Path.GetFileName(file);
-                if (!dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
-                    dll.Equals(mod_guid + ".dll", StringComparison.OrdinalIgnoreCase) ||
-                    dll == "Assembly-CSharp.dll" || dll == "LoadsonAPI.dll" || dll == "Loadson.dll" ||
-                    dll == "0Harmony.dll" || dll == "Unity.TextMeshPro.dll" ||
-                    dll.StartsWith("UnityEngine") || dll.StartsWith("BepInEx.") || dll.StartsWith("AsmResolver"))
-                    continue;
-                extDeps.Add(file);
-            }
-            Console.WriteLine("External deps: " + extDeps.Count);
+            Console.WriteLine("External deps: " + extDeps.Length);
             using (FileStream fs = File.Create(output))
             using (BinaryWriter bw = new BinaryWriter(fs))
             {
@@ -221,7 +208,7 @@ namespace ModBuilder
                 bw.Write(m_author);
                 bw.Write(m_description);
                 bw.Write(-1); // new format specifier
-                bw.Write(extDeps.Count);
+                bw.Write(extDeps.Length);
                 foreach (string dep in extDeps)
                 {
                     Console.WriteLine("Adding " + Path.GetFileName(dep));

@@ -43,7 +43,7 @@ To play with Loadson again, launch `Karlson.exe` without the flag on Windows or 
 ## Install and play mods
 
 1. Download a `.klm` file from a developer you trust.
-2. In the launcher, choose **Install Mod** and select the file. The launcher also accepts older `.klmi` installers.
+2. In the launcher, choose **Install Mod** and select the `.klm` file.
 3. Check the box next to each mod you want to enable, then choose **Start Loadson**.
 
 You can also use **Open Folder** to copy `.klm` files into your Mods folder and **Refresh** to rescan it. Uncheck a mod to disable it without deleting it.
@@ -54,7 +54,7 @@ Open **Configuration** to change resolution, monitor, graphics quality, windowed
 
 ### Deciding which mods to trust
 
-Legacy mods still work if they declare zero required mods. Loadson skips legacy packages that require other mods. Modern KLM formats (`-1` and `-2`) can bundle dependency DLLs.
+Standalone legacy mods with zero required mods still work. Loadson no longer installs `.klmi` files or loads shared DLLs from `Internal/Common deps`. If your mod relied on either, rebuild it with the current MDK to bundle its dependencies inside the `.klm`.
 
 Open **Info** in the launcher or **Details** in game to see a mod's version, signer, dependencies and update source. The details window also lists API references found in the main DLL. Those hints can include unused code or miss behavior that only appears at runtime.
 
@@ -76,7 +76,7 @@ Choose a policy under **Configuration → Mods**.
 | Mode | How Loadson handles unsigned mods |
 | --- | --- |
 | **Standard** (default) | Asks before installing or running an unsigned mod. Remembers your approval until the file changes. |
-| **Strict** | Only loads valid signed mods and speedrun-approved builds. Blocks legacy shared DLLs too. |
+| **Strict** | Only loads valid signed mods and speedrun-approved builds. |
 | **Permissive** | Allows unsigned mods without asking. |
 
 Speedrun approval works offline in every mode and survives certificate expiry. All other builds with invalid signatures are blocked. A yellow **[UNSIGNED]** means at least one unsigned mod without speedrun approval is running. A green **[APPROVED]** appears when at least one mod is loaded, every loaded mod is speedrun-approved and UnityExplorer is absent.
@@ -148,7 +148,7 @@ Close Karlson, set `$game` to your test directory and run from the repository ro
 $game = 'C:\Games\Karlson-Test'
 $root = Join-Path $env:APPDATA 'Loadson'
 $kernel = (Resolve-Path '.\Kernel\bin\Release\_Loadson.dll').Path
-foreach ($folder in 'Internal\Loadson deps', 'Internal\Common deps', 'Mods\Disabled') {
+foreach ($folder in 'Internal\Loadson deps', 'Mods\Disabled') {
     New-Item -ItemType Directory -Force -Path (Join-Path $root $folder) | Out-Null
 }
 Copy-Item '.\Launcher\bin\Release\Launcher.dll' "$root\Internal"
