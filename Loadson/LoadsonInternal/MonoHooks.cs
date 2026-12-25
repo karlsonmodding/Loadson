@@ -12,7 +12,7 @@ namespace LoadsonInternal
         {
             Console._ongui();
             ModMenu._ongui();
-            Launcher.FilePicker._ongui(); // take over the launcher mono behaviour
+            FilePickerWindow.Draw();
             foreach (ModEntry mod in from x in ModEntry.List where x.instance != null select x)
                 ModLoader.SafeCall(mod.instance.OnGUI);
 

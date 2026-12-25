@@ -57,9 +57,9 @@ namespace Launcher
         void DrawBulletinButton()
         {
             bool unread = posts != null && posts.Any(p => p.Unread);
-            if (GUI.Button(new Rect(300, 30, 130, 30), unread ? "Announcements *" : "Announcements") ||
+            if (GUI.Button(new Rect(300, 0, 130, 30), unread ? "Announcements *" : "Announcements") ||
                 (unread && Time.realtimeSinceStartup < notifyUntil &&
-                 GUI.Button(new Rect(300, 60, 130, 30), "Unread news")))
+                 GUI.Button(new Rect(300, 30, 130, 30), "Unread news")))
             {
                 bulletinOpen = true;
                 if (posts != null) SelectFirstPost();

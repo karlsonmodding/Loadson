@@ -28,7 +28,7 @@ namespace Launcher
             var mode = (TrustMode)GUI.Toolbar(new Rect(12, 76, 376, 28), (int)ModPolicy.Mode,
                 new[] { "Permissive", "Standard", "Strict" });
             if (mode != ModPolicy.Mode) ModPolicy.Mode = mode;
-            string description = mode == TrustMode.Strict ? "Only signed or speedrun-approved mods can be installed and loaded."
+            string description = mode == TrustMode.Strict ? "Only signed or speedrun-approved mods can be loaded."
                 : mode == TrustMode.Standard ? "Ask before running unsigned mods. Approval applies only to the exact file you reviewed."
                 : "Allow unsigned mods without asking.";
             GUI.Label(new Rect(12, 112, 376, 65), description);
@@ -91,38 +91,6 @@ namespace Launcher
                 }
             }, "Loadson mods");
             return true;
-        }
-
-        void InstallMod(string file, string confirmed = null)
-        {
-            try
-            {
-                ReloadMods();
-                ModInstaller.Install(LOADSON_ROOT, Path.GetFullPath(file), mods, preview =>
-                {
-                    string hash = preview.Hash;
-                    if (confirmed != null && hash != confirmed)
-                        throw new InvalidDataException("File changed during approval. Select it again.");
-                    if (preview.Trusted || ModPolicy.Mode == TrustMode.Permissive) return true;
-                    if (ModPolicy.Mode == TrustMode.Strict)
-                        throw new InvalidDataException("Strict mode blocks unsigned mods.");
-                    bool downgrade = mods.Any(mod => mod.Trusted && (string.Equals(mod.GUID, preview.GUID, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(Path.GetFileNameWithoutExtension(mod.FilePath), Path.GetFileNameWithoutExtension(file),
-                            StringComparison.OrdinalIgnoreCase)));
-                    if (confirmed == null && (downgrade || !ModPolicy.Approved(hash)))
-                    {
-                        Ask($"Install unsigned mod {preview.GUID}?\n{Path.GetFileName(file)}\n" +
-                            (downgrade ? "A trusted copy is already installed.\n" : "") +
-                            $"Mods run with your user permissions.\nSHA-256: {hash}",
-                            "Approve and install", "Cancel", ok => { if (ok) InstallMod(file, hash); });
-                        return false;
-                    }
-                    ModPolicy.Approve(hash);
-                    return true;
-                });
-                ReloadMods();
-            }
-            catch (Exception ex) { Ask("Installation failed.\n" + ex.Message, "Close", null, ok => { }); }
         }
 
         void StartMods()

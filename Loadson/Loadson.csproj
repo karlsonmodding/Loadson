@@ -264,6 +264,7 @@
     <Compile Include="..\Launcher\ModReader.cs" Link="LoadsonInternal\ModReader.cs" />
     <Compile Include="LoadsonInternal\ModLoader.cs" />
     <Compile Include="LoadsonInternal\ModMenu.cs" />
+    <Compile Include="LoadsonInternal\FilePickerWindow.cs" />
     <Compile Include="LoadsonInternal\MonoHooks.cs" />
     <Compile Include="LoadsonInternal\Preferences.cs" />
     <Compile Include="LoadsonInternal\PreferencesCustom.cs" />
@@ -286,6 +287,11 @@
       <Project>{d81a115d-1d00-4564-9457-483c1fb98e63}</Project>
       <Name>Launcher</Name>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'LoadsonAPI'">
+    <EmbeddedResource Include="Assets\FilePicker\*.png">
+      <LogicalName>FilePicker.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>

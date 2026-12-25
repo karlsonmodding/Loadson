@@ -78,32 +78,19 @@
     <Compile Include="Bulletin.cs" />
     <Compile Include="BulletinPage.cs" />
     <Compile Include="..\Shared\Bulletin.cs" Link="Shared\Bulletin.cs" />
-    <Compile Include="ModInstaller.cs" />
     <Compile Include="Entrypoint.cs" />
     <Compile Include="ForcedCultureInfo.cs" />
-    <Compile Include="FilePicker.cs" />
     <Compile Include="KeyBinds.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="..\Shared\AssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets\ArchiveIcon.png" />
     <EmbeddedResource Include="Assets\BadgeUnsigned.png" />
     <EmbeddedResource Include="Assets\BadgeLocal.png" />
     <EmbeddedResource Include="Assets\BadgeSigned.png" />
     <EmbeddedResource Include="Assets\BadgeInvalid.png" />
     <EmbeddedResource Include="Assets\BadgeApproved.png" />
     <EmbeddedResource Include="Assets\BadgeSpeedrun.png" />
-    <EmbeddedResource Include="Assets\AudioFileIcon.png" />
-    <EmbeddedResource Include="Assets\DefaultFileIcon.png" />
-    <EmbeddedResource Include="Assets\DriveIcon.png" />
-    <EmbeddedResource Include="Assets\ExecutableIcon.png" />
-    <EmbeddedResource Include="Assets\FolderIcon.png" />
-    <EmbeddedResource Include="Assets\ImageFileIcon.png" />
-    <EmbeddedResource Include="Assets\PdfFileIcon.png" />
-    <EmbeddedResource Include="Assets\TextFileIcon.png" />
-    <EmbeddedResource Include="Assets\UpArrow.png" />
-    <EmbeddedResource Include="Assets\VideoFileIcon.png" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

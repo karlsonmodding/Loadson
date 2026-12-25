@@ -1,29 +1,20 @@
-﻿using System;
+﻿#if !LoadsonAPI
+using LoadsonAPI;
+using LoadsonExtensions;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using UnityEngine;
 
-namespace Launcher
+namespace LoadsonInternal
 {
-    public static class FilePicker
+    internal static class FilePickerWindow
     {
-        public delegate void OnCancel();
-        public delegate void OnSelect(string fileName);
-        /// <summary>
-        /// Show file picker (displayed with Unity ImGUI for cross-platform)
-        /// </summary>
-        /// <param name="title">ImGUI window title</param>
-        /// <param name="path">Starting folder</param>
-        /// <param name="filter">Filter for files as (name,filter) where filter is [name].[extension] (eg. '*.*' '*.png') or multiple filters separated with '|'</param>
-        /// <param name="select">Function to be called when a file is picked</param>
-        /// <param name="cancel">Function to be called when file picker is closed</param>
-        public static void PickFile(string title, string path, List<(string, string)> filter, OnSelect select, OnCancel cancel)
+        internal static void Open(string title, string path, List<(string, string)> filter, FilePicker.OnSelect select, FilePicker.OnCancel cancel)
         {
+            if (fileButton == null) Initialize();
             if (inFilePick)
                 Cancel(); // cancel previous file pick
             inFilePick = true;
@@ -47,8 +38,8 @@ namespace Launcher
         static string CurrentFile;
         static List<(string, string)> Filter;
         static Dropup Dropup;
-        static OnSelect Select;
-        static OnCancel Cancel;
+        static FilePicker.OnSelect Select;
+        static FilePicker.OnCancel Cancel;
 
         static int windowId = -1;
         static Rect windowRect;
@@ -56,39 +47,35 @@ namespace Launcher
         static Texture2D imageUpArrow, imageDrive, imageDirectory, imageGeneric, imagePicture, imageArchive, imageAudio, imageExecutable, imagePdf, imageText, imageVideo;
         static GUIStyle fileButton;
         static string[] drives;
-        static DirectoryInfo[] directories;
-        static (FileInfo, Texture2D)[] files;
+        static DirectoryInfo[] directories = Array.Empty<DirectoryInfo>();
+        static (FileInfo, Texture2D)[] files = Array.Empty<(FileInfo, Texture2D)>();
         static bool showHiddenFiles;
-        public static void init()
+        static Texture2D LoadIcon(string name)
         {
-            windowId = -666;
-            imageUpArrow = new Texture2D(1, 1);
-            imageUpArrow.LoadFromResources("Launcher.Assets.UpArrow.png");
-            imageDrive = new Texture2D(1, 1);
-            imageDrive.LoadFromResources("Launcher.Assets.DriveIcon.png");
-            imageDirectory = new Texture2D(1, 1);
-            imageDirectory.LoadFromResources("Launcher.Assets.FolderIcon.png");
-            imageGeneric = new Texture2D(1, 1);
-            imageGeneric.LoadFromResources("Launcher.Assets.DefaultFileIcon.png");
-            imagePicture = new Texture2D(1, 1);
-            imagePicture.LoadFromResources("Launcher.Assets.ImageFileIcon.png");
-            imageArchive = new Texture2D(1, 1);
-            imageArchive.LoadFromResources("Launcher.Assets.ArchiveIcon.png");
-            imageAudio = new Texture2D(1, 1);
-            imageAudio.LoadFromResources("Launcher.Assets.AudioFileIcon.png");
-            imageExecutable = new Texture2D(1, 1);
-            imageExecutable.LoadFromResources("Launcher.Assets.ExecutableIcon.png");
-            imagePdf = new Texture2D(1, 1);
-            imagePdf.LoadFromResources("Launcher.Assets.PdfFileIcon.png");
-            imageText = new Texture2D(1, 1);
-            imageText.LoadFromResources("Launcher.Assets.TextFileIcon.png");
-            imageVideo = new Texture2D(1, 1);
-            imageVideo.LoadFromResources("Launcher.Assets.VideoFileIcon.png");
+            var texture = new Texture2D(1, 1);
+            texture.LoadFromResources("FilePicker." + name + ".png");
+            return texture;
+        }
+
+        static void Initialize()
+        {
+            windowId = ImGUI_WID.GetWindowId();
+            imageUpArrow = LoadIcon("UpArrow");
+            imageDrive = LoadIcon("DriveIcon");
+            imageDirectory = LoadIcon("FolderIcon");
+            imageGeneric = LoadIcon("DefaultFileIcon");
+            imagePicture = LoadIcon("ImageFileIcon");
+            imageArchive = LoadIcon("ArchiveIcon");
+            imageAudio = LoadIcon("AudioFileIcon");
+            imageExecutable = LoadIcon("ExecutableIcon");
+            imagePdf = LoadIcon("PdfFileIcon");
+            imageText = LoadIcon("TextFileIcon");
+            imageVideo = LoadIcon("VideoFileIcon");
             fileButton = new GUIStyle();
             fileButton.normal.background = Texture2D.blackTexture;
             fileButton.normal.textColor = Color.white;
         }
-        public static void _ongui()
+        internal static void Draw()
         {
             if (!inFilePick)
                 return;
@@ -124,9 +111,6 @@ namespace Launcher
                     }
                 GUI.EndScrollView();
                 GUI.Box(new Rect(110, 45, 485, 300), "");
-                // TODO: calc
-                if (Dropup.Draw(new Rect(495, 350, 100, 20)))
-                    refreshFiles();
                 innerScroll = GUI.BeginScrollView(new Rect(110, 45, 485, 300), innerScroll, new Rect(0, 0, 100, 20 * (files.Length + directories.Length)));
                 for (int i = 0; i < directories.Length; i++)
                     if (GUI.Button(new Rect(0, i * 20, 485, 20), new GUIContent(" " + directories[i].Name, imageDirectory), fileButton))
@@ -137,7 +121,6 @@ namespace Launcher
                 int startY = 20 * directories.Length;
                 for (int i = 0; i < files.Length; i++)
                 {
-                    var ext = Path.GetExtension(files[i].Item1.FullName);
                     if (GUI.Button(new Rect(0, startY + i * 20, 485, 20), new GUIContent($" <color={(CurrentFile == files[i].Item1.Name ? "orange" : "white")}>" + files[i].Item1.Name + "</color>", files[i].Item2), fileButton))
                         CurrentFile = files[i].Item1.Name;
                 }
@@ -163,19 +146,21 @@ namespace Launcher
                 GUI.DragWindow();
             }, Title);
         }
-        static bool loadingDrives = false;
+        static volatile bool loadingDrives;
         static bool shouldRefreshDrives = true;
         static void refreshDrives()
         {
             if (!shouldRefreshDrives)
                 return;
             shouldRefreshDrives = false;
+            loadingDrives = true;
             new Thread(() =>
             {
-                loadingDrives = true;
-                drives = DriveInfo.GetDrives().Select(x => x.Name).ToArray();
-                loadingDrives = false;
-            }).Start();
+                try { drives = DriveInfo.GetDrives().Select(x => x.Name).ToArray(); }
+                catch (IOException) { drives = Array.Empty<string>(); }
+                catch (UnauthorizedAccessException) { drives = Array.Empty<string>(); }
+                finally { loadingDrives = false; }
+            }) { IsBackground = true }.Start();
         }
         static void refreshFiles()
         {
@@ -223,17 +208,9 @@ namespace Launcher
             }
             return false;
         }
-        public static void LoadFromResources(this Texture2D texture2D, string resource)
-        {
-            using (var stream = Assembly.GetCallingAssembly().GetManifestResourceStream(resource))
-            {
-                var bytes = new byte[stream.Length];
-                stream.Read(bytes, 0, bytes.Length);
-                texture2D.LoadImage(bytes);
-            }
-        }
     }
-    public class Dropup
+
+    internal sealed class Dropup
     {
         public Dropup(string[] options, int defaultIdx)
         {
@@ -288,3 +265,4 @@ namespace Launcher
         }
     }
 }
+#endif

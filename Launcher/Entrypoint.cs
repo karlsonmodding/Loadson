@@ -150,7 +150,12 @@ namespace Launcher
         static Texture2D LoadBadge(string name)
         {
             var texture = new Texture2D(2, 2);
-            texture.LoadFromResources("Launcher.Assets.Badge" + name + ".png");
+            using (var stream = typeof(LauncherBehaviour).Assembly.GetManifestResourceStream("Launcher.Assets.Badge" + name + ".png"))
+            using (var buffer = new MemoryStream())
+            {
+                stream.CopyTo(buffer);
+                texture.LoadImage(buffer.ToArray());
+            }
             texture.wrapMode = TextureWrapMode.Clamp;
             return texture;
         }
@@ -186,6 +191,31 @@ namespace Launcher
             KeyBinds.Load();
             if (!Entrypoint.ShouldRestartGame) bulletin = Task.Run(ReadBulletin);
         }
+        void ToggleMod(ModInfo mod)
+        {
+            if (!mod.Enabled)
+            {
+                if (mod.SignatureError != null)
+                    throw new InvalidDataException("Cannot enable a mod with an invalid signature.");
+                var existing = mods.FirstOrDefault(other => other.Enabled && other.SignatureError == null &&
+                    string.Equals(other.GUID, mod.GUID, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                    throw new InvalidDataException($"{mod.GUID} is already enabled as {Path.GetFileName(existing.FilePath)}. Disable that copy first.");
+            }
+
+            string directory = Path.Combine(LOADSON_ROOT, "Mods");
+            if (mod.Enabled) directory = Path.Combine(directory, "Disabled");
+            Directory.CreateDirectory(directory);
+            string destination = Path.Combine(directory, Path.GetFileName(mod.FilePath));
+            string stem = Path.GetFileNameWithoutExtension(mod.FilePath);
+            for (int copy = 2; File.Exists(destination) || Directory.Exists(destination); copy++)
+                destination = Path.Combine(directory, $"{stem} ({copy}).klm");
+
+            File.Move(mod.FilePath, destination);
+            mod.FilePath = destination;
+            mod.Enabled = !mod.Enabled;
+        }
+
         void ReloadMods()
         {
             showInfoMod = null;
@@ -196,6 +226,7 @@ namespace Launcher
             {
                 try
                 {
+                    Directory.CreateDirectory(directory);
                     foreach (string file in Directory.GetFiles(directory))
                     {
                         if (!file.EndsWith(".klm", StringComparison.OrdinalIgnoreCase)) continue;
@@ -291,12 +322,10 @@ namespace Launcher
                     alignment = TextAnchor.MiddleCenter
                 };
                 Recalc(Screen.width, Screen.height);
-                FilePicker.init();
             }
             if (DrawKarlsonMP() || DrawModPrompt()) return;
             PollBulletin();
             if (bulletinOpen) DrawBulletin();
-            FilePicker._ongui();
             GUI.Label(new Rect(0, 0, Screen.width, Screen.height), backdropText, backdrop);
             var versionPosition = new Vector2(Screen.width / 2f, Screen.height / 2f) + versionOffset;
             GUI.Label(new Rect(Mathf.Round(versionPosition.x), Mathf.Round(versionPosition.y),
@@ -311,12 +340,6 @@ namespace Launcher
                 BeginKarlsonMP();
 
             DrawBulletinButton();
-            if (GUI.Button(new Rect(300, 0, 130, 30), "<size=14>Install Mod</size>"))
-                FilePicker.PickFile("Select mod to install", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), new List<(string, string)> { ("KLM file", "*.klm") }, (file) =>
-                {
-                    if (!File.Exists(file)) return;
-                    InstallMod(file);
-                }, () => { });
             GUI.Window(0, new Rect(0, 0, 300, Screen.height), _ =>
             {
                 if (GUI.Button(new Rect(200, 0, 100, 20), "Open Folder"))
@@ -333,7 +356,7 @@ namespace Launcher
                     GUI.Box(new Rect(0, 0, 275, rowHeight - 4), "");
                     if (mod.Enabled != GUI.Toggle(new Rect(0, 0, 20, 20), mod.Enabled, ""))
                     {
-                        try { ModInstaller.Toggle(LOADSON_ROOT, mod, mods); }
+                        try { ToggleMod(mod); }
                         catch (Exception ex) { Ask(ex.Message, "Close", null, ok => { }); }
                     }
                     if (mod.Image != null)

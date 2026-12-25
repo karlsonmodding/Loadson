@@ -6,7 +6,7 @@
 
 <p align="center">
   A mod loader for the <a href="https://danidev.itch.io/karlson">itch.io version of Karlson</a>.<br>
-  Install mods, manage your loadout and change game settings from one launcher.
+  Manage your mods and change game settings from one launcher.
 </p>
 
 <p align="center">
@@ -43,12 +43,11 @@ To play with Loadson again, launch `Karlson.exe` without the flag on Windows or 
 ## Install and play mods
 
 1. Download a `.klm` file from a developer you trust.
-2. In the launcher, choose **Install Mod** and select the `.klm` file.
-3. Check the box next to each mod you want to enable, then choose **Start Loadson**.
+2. In the launcher, choose **Open Folder** and copy your `.klm` files into the Mods folder.
+3. Return to the launcher and choose **Refresh**. Newly copied mods are enabled by default.
+4. Uncheck any mods you want to disable, then choose **Start Loadson**.
 
-You can also use **Open Folder** to copy `.klm` files into your Mods folder and **Refresh** to rescan it. Uncheck a mod to disable it without deleting it.
-
-Only one copy of a mod can be enabled at a time. Loadson checks the assembly name inside the file, so renaming it won't create a separate mod. To switch versions, disable the current copy first. If a file with the same name already exists in the destination folder, Loadson keeps both and adds a number to the file it moves.
+Loadson checks the assembly name inside each file and blocks duplicate copies from running together. To keep an older version, disable it before copying in the new one. When you enable or disable a mod, Loadson adds a number to the filename if needed to keep both copies.
 
 Open **Configuration** to change resolution, monitor, graphics quality, windowed mode or keybinds. To play multiplayer, choose **Install KarlsonMP** or **Open KarlsonMP**. The launcher needs an internet connection to verify KarlsonMP each time you open it.
 
@@ -75,7 +74,7 @@ Choose a policy under **Configuration → Mods**.
 
 | Mode | How Loadson handles unsigned mods |
 | --- | --- |
-| **Standard** (default) | Asks before installing or running an unsigned mod. Remembers your approval until the file changes. |
+| **Standard** (default) | Asks before running an unsigned mod. Remembers your approval until the file changes. |
 | **Strict** | Only loads valid signed mods and speedrun-approved builds. |
 | **Permissive** | Allows unsigned mods without asking. |
 

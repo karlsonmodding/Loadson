@@ -17,7 +17,9 @@ namespace LoadsonAPI
         public static void PickFile(string title, string path, List<(string, string)> filter, OnSelect select, OnCancel cancel)
         {
 #if !LoadsonAPI
-            Launcher.FilePicker.PickFile(title, path, filter, (fileName) => LoadsonInternal.ModLoader.SafeCall(() => select(fileName)), () => LoadsonInternal.ModLoader.SafeCall(() => cancel()));
+            LoadsonInternal.FilePickerWindow.Open(title, path, filter,
+                fileName => LoadsonInternal.ModLoader.SafeCall(() => select(fileName)),
+                () => LoadsonInternal.ModLoader.SafeCall(() => cancel()));
 #endif
         }
     }
