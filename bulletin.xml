@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="2">
-  <Announcement id="news-2" category="Download Links" title="Speedrun Tools" date="2026-12-24" pinned="true"># Mods that can/should be used in their respective CE
-- [b]EnemyCounter[/b] [1] - Used in All Enemies (and derivate) CE.
-- [b]BoomerMod[/b] [2] - Needed in its CE. You spawn with a boomer on all levels.<Link label="EnemyCounter" url="https://example.com/" /><Link label="BoomerMod" url="https://example.com/" /></Announcement>
+<Announcements sequence="3">
+  <Announcement id="news-3" title="Loadson v4.0.0" date="2026-12-24" pinned="true"># This update is not fully complete yet
+I still have to announce it and make new install archives with an updated UD and the new kernel.</Announcement>
 </Announcements>
