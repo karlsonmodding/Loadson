@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Announcements sequence="8">
+<Announcements sequence="9">
+  <Announcement id="news-9" title="Changelog v4.1.0" date="2026-12-26" pinned="false"># What's new
+- Fixed the console autoscroll
+- Added [b]Start Vanilla[/b] button back by popular demand
+- Added a new toggle in [b][Configuration] -&gt; [Loadson][/b] that allows you to modify vanilla keybinds.
+- Changed [b]ForcedCultureInfo[/b] patch to run only when launching [b]Loadson[/b] or [b]KarlsonMP[/b]</Announcement>
   <Announcement id="news-8" title="KarlsonMP" date="2026-12-26" pinned="false">[b]KarlsonMP is currently unfunctional[/b]
 I still need to update it and move it to the new loading/signing/verifying chain.</Announcement>
   <Announcement id="news-7" title="Changelog v4.0.0" date="2026-12-26" pinned="false"># What's new
