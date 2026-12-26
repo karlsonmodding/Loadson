@@ -82,6 +82,7 @@ namespace Launcher
                 var client = Assembly.Load(files("KarlsonMP.dll"));
                 var prepare = client.GetType("KarlsonMP.Loader", true).GetMethod("PrepareVerified", new[] { typeof(byte[]) });
                 if (prepare == null) throw new MissingMethodException("Update KarlsonMP to a client with Loader.PrepareVerified(byte[]).");
+                ForcedCultureInfo.Install();
                 prepare.Invoke(null, new object[] { bundle });
                 SceneManager.LoadScene(0);
             }

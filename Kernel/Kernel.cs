@@ -50,14 +50,18 @@ namespace Doorstop
             kernelPath = ResolveKernelPath();
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
             Directory.CreateDirectory(Path.Combine(LOADSON_ROOT, "Internal"));
-            // TLS provider selection is cached. Wait until Unity startup before any HTTPS or TLS probes.
+
             updater = LoadEmbedded("Updater.dll");
-            ggmpatcher = LoadEmbedded("GGMPatcher.dll");
-            foreach (var dep in deps)
-                deps_data[dep] = LoadEmbedded(dep + ".dll");
             AppDomain.CurrentDomain.AssemblyResolve += CurrentDomain_AssemblyResolve;
             AppDomain.CurrentDomain.AssemblyLoad += CurrentDomain_AssemblyLoad;
-            AppDomain.CurrentDomain.Load(ggmpatcher).GetType("GGMPatcher.Entrypoint").GetMethod("Run").Invoke(null, Array.Empty<object>());
+
+            if (!File.Exists(Path.Combine(LOADSON_ROOT, "legacy-input.flag")))
+            {
+                ggmpatcher = LoadEmbedded("GGMPatcher.dll");
+                foreach (var dep in deps)
+                    deps_data[dep] = LoadEmbedded(dep + ".dll");
+                AppDomain.CurrentDomain.Load(ggmpatcher).GetType("GGMPatcher.Entrypoint").GetMethod("Run").Invoke(null, Array.Empty<object>());
+            }
         }
 
         static bool updater_loaded = false;

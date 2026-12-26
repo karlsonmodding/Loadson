@@ -99,6 +99,8 @@ namespace Updater
                 time = 2; // skip splash screen
                 return;
             }
+            if (File.Exists(Path.Combine(LOADSON_ROOT, "legacy-input.flag")))
+                time = 2; // skip custom splash in favour of the default one
             CheckUpdates();
         }
 

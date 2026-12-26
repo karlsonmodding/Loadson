@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.Remoting.Messaging;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Launcher
 {
@@ -23,7 +24,6 @@ namespace Launcher
             if (AppDomain.CurrentDomain.GetAssemblies().First(x => x.GetName().Name == "Updater").GetType("Updater.Entrypoint").GetMethod("UpdaterPatched") == null)
                 ShouldRestartGame = true;
             HasDiscordAPI = discord;
-            if (!ShouldRestartGame) ForcedCultureInfo.Install();
             var launcher = new GameObject("Launcher");
             try
             {
@@ -172,10 +172,11 @@ namespace Launcher
             Destroy(speedrunBadge);
         }
 
-        bool has_kmp;
+        bool has_kmp, legacy_input;
         internal void Initialize()
         {
             LOADSON_ROOT = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Loadson");
+            legacy_input = File.Exists(Path.Combine(LOADSON_ROOT, "legacy-input.flag"));
             grayTx = new Texture2D(1, 1);
             grayTx.SetPixel(0, 0, new Color(35f / 255f, 31f / 255f, 32f / 255f));
             grayTx.Apply();
@@ -247,7 +248,8 @@ namespace Launcher
         Vector2 modManagerScroll;
         ModInfo showInfoMod = null, deletePromptMod = null;
         int buttonGap, configurationTab = 0, oldConfigurationTab;
-        string[] configurationTabs = { "Graphics", "Input", "Mods" };
+        string[] configurationTabs = { "Graphics", "Input", "Loadson" };
+        bool buttonsTwoRows = false;
 
         void Recalc(int width, int height)
         {
@@ -270,9 +272,34 @@ namespace Launcher
                 titleSize.x / 2f - titleEnd.rightBearing - versionSize.x + digit.rightBearing,
                 (titleEnd.height + digit.height - versionSize.y) / 2f + gap);
             var widthLeft = width - 300;
-            buttonGap = (widthLeft - 300) / 4;
+            buttonGap = (widthLeft - 400) / 5;
+            if (buttonGap > 0) buttonsTwoRows = false;
+            else { buttonsTwoRows = true; buttonGap = (widthLeft - 200) / 3; }
             ignore_mouse[0] = new Rect(width / 2 - 125 + 7, height / 2 - 45 + 63, 115, 20);
             ignore_mouse[1] = new Rect(width / 2 - 125 + 129, height / 2 - 45 + 63, 115, 20);
+        }
+
+        Rect BottomButton(int index)
+        {
+            if(buttonsTwoRows)
+            {
+                switch (index)
+                {
+                    case 0: return new Rect(300 + buttonGap, Screen.height - 80, 100, 30);
+                    case 1: return new Rect(400 + 2 * buttonGap, Screen.height - 80, 100, 30);
+                    case 2: return new Rect(300 + buttonGap, Screen.height - 30, 100, 30);
+                    case 3: return new Rect(400 + 2 * buttonGap, Screen.height - 30, 100, 30);
+                }
+                return Rect.zero;
+            }
+            switch (index)
+            {
+                case 0: return new Rect(300 + buttonGap, Screen.height - 30, 100, 30);
+                case 1: return new Rect(400 + 2 * buttonGap, Screen.height - 30, 100, 30);
+                case 2: return new Rect(500 + 3 * buttonGap, Screen.height - 30, 100, 30);
+                case 3: return new Rect(600 + 4 * buttonGap, Screen.height - 30, 100, 30);
+            }
+            return Rect.zero;
         }
 
         (float rightBearing, float height) EndGlyph(char character, int size, FontStyle style)
@@ -330,14 +357,13 @@ namespace Launcher
             var versionPosition = new Vector2(Screen.width / 2f, Screen.height / 2f) + versionOffset;
             GUI.Label(new Rect(Mathf.Round(versionPosition.x), Mathf.Round(versionPosition.y),
                 versionSize.x, versionSize.y), versionText, backdrop);
-            if (GUI.Button(new Rect(300 + buttonGap, Screen.height - 30, 100, 30), "<size=14>Start Loadson</size>"))
-            {
-                StartMods();
-            }
-            if (GUI.Button(new Rect(400 + 2 * buttonGap, Screen.height - 30, 100, 30), "<size=14>Configuration</size>")) showConfiguration = !showConfiguration;
-            if (GUI.Button(new Rect(500 + 3 * buttonGap, Screen.height - 30, 100, 30), "<size=14>Exit Game</size>")) Application.Quit();
-            if (GUI.Button(new Rect(Screen.width - 170, 0, 170, 30), has_kmp ? "Open KarlsonMP" : "Install KarlsonMP"))
-                BeginKarlsonMP();
+
+            if (GUI.Button(BottomButton(0), "<size=14>Start Vanilla</size>")) LoadVanilla();
+            if (GUI.Button(BottomButton(1), "<size=14>Start Loadson</size>")) StartMods();
+            if (GUI.Button(BottomButton(2), "<size=14>Configuration</size>")) showConfiguration = !showConfiguration;
+            if (GUI.Button(BottomButton(3), "<size=14>Exit Game</size>")) Application.Quit();
+
+            if (GUI.Button(new Rect(Screen.width - 170, 0, 170, 30), has_kmp ? "Open KarlsonMP" : "Install KarlsonMP")) BeginKarlsonMP();
 
             DrawBulletinButton();
             GUI.Window(0, new Rect(0, 0, 300, Screen.height), _ =>
@@ -523,6 +549,8 @@ namespace Launcher
                         RenderControl(8, "Cancel (pause)", KeyBinds.Cancel);
                         RenderControl(9, "Pickup", KeyBinds.Pickup);
                         RenderControl(10, "Drop", KeyBinds.Drop);
+
+                        GUI.Label(new Rect(5, 335, 390, 110), "These inputs are only relevant if you launch with <b>Loadson</b>. Vanilla keybinds can only be modified from the game's configuration.");
                     }
                     else
                     {
@@ -582,12 +610,19 @@ namespace Launcher
         bool need_restart = false;
         bool keybinds_changed = false;
 
+        void LoadVanilla()
+        {
+            Destroy(gameObject);
+            SceneManager.LoadScene(0);
+        }
+
         static bool loaded = false;
         void Load()
         {
             if (loaded)
                 return;
             loaded = true;
+            ForcedCultureInfo.Install();
             var asm = Assembly.LoadFrom(Path.Combine(LOADSON_ROOT, "Internal", "Loadson.dll"));
             asm.GetType("LoadsonInternal.Loader").GetMethod("Start").Invoke(null, new object[] { Entrypoint.HasDiscordAPI });
             Destroy(gameObject);

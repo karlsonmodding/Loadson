@@ -11,5 +11,5 @@ using System.Runtime.InteropServices;
 
 internal static class LoadsonBuild
 {
-    internal const string Version = "4.0.0";
+    internal const string Version = "4.1.0";
 }

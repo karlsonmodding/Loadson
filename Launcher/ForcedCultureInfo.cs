@@ -45,12 +45,12 @@ namespace Launcher
                 MethodInfo getMethod = propertyInfo.GetGetMethod();
                 if (getMethod != null)
                     try { harmony.Patch(getMethod, PatchMethod_Get); }
-                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"Cannot patch {getMethod.Name}: {ex}"); }
+                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"[FCI] Cannot patch {getMethod.Name}: {ex}"); }
 
                 MethodInfo setMethod = propertyInfo.GetSetMethod();
                 if (setMethod != null)
                     try { harmony.Patch(setMethod, PatchMethod_Set); }
-                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"Cannot patch {setMethod.Name}: {ex}"); }
+                    catch (Exception ex) { UnityEngine.Debug.LogWarning($"[FCI] Cannot patch {setMethod.Name}: {ex}"); }
             }
             installed = true;
         }

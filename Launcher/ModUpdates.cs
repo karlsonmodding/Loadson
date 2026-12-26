@@ -33,13 +33,22 @@ namespace Launcher
                 : "Allow unsigned mods without asking.";
             GUI.Label(new Rect(12, 112, 376, 65), description);
             bool check = PlayerPrefs.GetInt(CheckUpdates, 1) == 1;
-            if (check != GUI.Toggle(new Rect(12, 182, 376, 28), check, "Check signed mods for updates at launch"))
+            if (check != GUI.Toggle(new Rect(12, 152, 376, 28), check, "Check signed mods for updates at launch"))
             {
                 PlayerPrefs.SetInt(CheckUpdates, check ? 0 : 1);
                 PlayerPrefs.Save();
             }
-            GUI.Label(new Rect(12, 216, 376, 110),
+            GUI.Label(new Rect(12, 170, 376, 110),
                 "Enabled mods can contact their publisher's HTTPS update source. Loadson asks before installing an update. Invalid signatures are rejected in every mode.");
+
+            if(legacy_input != GUI.Toggle(new Rect(12, 231, 376, 28), legacy_input, "Enable legacy configuration screen"))
+            {
+                legacy_input = !legacy_input;
+                if (legacy_input) File.WriteAllText(Path.Combine(LOADSON_ROOT, "legacy-input.flag"), "");
+                else File.Delete(Path.Combine(LOADSON_ROOT, "legacy-input.flag"));
+            }
+            GUI.Label(new Rect(12, 250, 376, 110),
+                "Enabling legacy configuration screen will bypass <b>GGMPatcher</b> meaning you will go through the default configuration screen, allowing you to edit your vanilla keybinds. This will also disable the custom splash screen in favour of the default one.");
         }
 
         void Ask(string text, string yes, string no, Action<bool> callback)
